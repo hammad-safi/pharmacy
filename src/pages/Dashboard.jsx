@@ -10,11 +10,11 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import { formatCurrency, formatDate, calculateNetProfit } from '@/lib/utils';
 
 export default function Dashboard() {
-  const { activeBusiness, businessName, businessIcon, businessColor } = useBusiness();
+  const { businessName, businessIcon, businessColor } = useBusiness();
   const settings = useSettings();
   const currency = settings?.currency ?? 'Rs';
-  const db = getDB(activeBusiness);
-  const bizCategoryColors = categoryColors[activeBusiness] || categoryColors.general;
+  const db = getDB();
+  const bizCategoryColors = categoryColors.pharmacy;
 
   const parseDate = (value) => {
     try {
@@ -27,8 +27,8 @@ export default function Dashboard() {
 
   useEffect(() => {
     const cleanupInvalidSaleDates = async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
+      await initDB();
+      const currentDB = getDB();
       const sales = await currentDB.sales.toArray();
       const invalidSales = sales.filter((sale) => {
         const date = parseDate(sale.date);
@@ -43,28 +43,26 @@ export default function Dashboard() {
       }
     };
     cleanupInvalidSaleDates();
-  }, [activeBusiness]);
+  }, []);
 
   const dashboardData = useLiveQuery(
     async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
-      const isGeneralStore = activeBusiness === 'general';
-
+      await initDB();
       const [salesData, purchaseData, expenseData, inventoryData, productsData] = await Promise.all([
-        currentDB.sales.toArray(),
-        currentDB.purchases.toArray(),
-        currentDB.expenses.toArray(),
-        currentDB.inventory.toArray(),
-        currentDB.products.toArray(),
+        db.sales.toArray(),
+        db.purchases.toArray(),
+        db.expenses.toArray(),
+        db.inventory.toArray(),
+        db.products.toArray(),
       ]);
 
       const activeSales = salesData.filter(s => s.returned !== true);
 
-      // Load students or customers based on business type
-      const [peopleData, ledgerData] = isGeneralStore
-        ? await Promise.all([currentDB.students.toArray(), currentDB.studentLedger.toArray()])
-        : await Promise.all([currentDB.customers.toArray(), currentDB.customerLedger.toArray()]);
+      // Load customers
+      const [peopleData, ledgerData] = await Promise.all([
+        db.customers.toArray(),
+        db.customerLedger.toArray()
+      ]);
 
       const now = new Date();
       const startOfToday = new Date(now);
@@ -179,9 +177,9 @@ export default function Dashboard() {
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
         .slice(0, 5);
 
-      // Calculate balances for students or customers
+      // Calculate balances for customers
       const peopleBalances = peopleData.map(person => {
-        const idField = isGeneralStore ? 'studentId' : 'customerId';
+        const idField = 'customerId';
         const ledger = ledgerData.filter(e => e[idField] === person.id);
         const totalCharged = ledger
           .filter(e => e.type === 'charge' || e.type === 'purchase')
@@ -222,10 +220,9 @@ export default function Dashboard() {
         recentTransactions,
         totalPeopleBalance,
         peopleWithBalance,
-        isGeneralStore,
       };
     },
-    [activeBusiness]
+    []
   );
 
   // Loading and error fallback
@@ -252,11 +249,10 @@ export default function Dashboard() {
     recentTransactions = [],
     totalPeopleBalance = 0,
     peopleWithBalance = 0,
-    isGeneralStore = true,
   } = dashboardData || {};
 
-  const peopleLabel = isGeneralStore ? 'Student Balances' : 'Customer Balances';
-  const peopleOweLabel = isGeneralStore ? 'students owe money' : 'customers owe money';
+  const peopleLabel = 'Customer Balances';
+  const peopleOweLabel = 'customers owe money';
 
   return (
     <div className="space-y-6">

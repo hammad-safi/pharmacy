@@ -8,7 +8,7 @@ import { formatDate, forceRepaintAfterRender, removeLeadingZeros } from '@/lib/u
 import { useBusiness } from '@/contexts/BusinessContext';
 
 export default function Inventory() {
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const [products, setProducts] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -16,8 +16,15 @@ export default function Inventory() {
   const [adjustForm, setAdjustForm] = useState({ quantity: '', note: '', type: 'add' });
   const [adjustmentError, setAdjustmentError] = useState('');
   const [filter, setFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteItemId, setDeleteItemId] = useState(null);
+
+  // Get unique categories from products
+  const categories = useMemo(() => {
+    const cats = [...new Set(products.map(p => p.category).filter(Boolean))];
+    return cats.sort();
+  }, [products]);
 
   // Reset modal state when business changes (prevents stale state in Electron)
   useEffect(() => {
@@ -29,12 +36,12 @@ export default function Inventory() {
       setAdjustForm({ quantity: '', note: '', type: 'add' });
       setAdjustmentError('');
     };
-  }, [activeBusiness]);
+  }, []);
 
   useEffect(() => {
     const load = async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
+      await initDB();
+      const currentDB = getDB();
       const [productsData, inventoryData] = await Promise.all([
         currentDB.products.toArray(),
         currentDB.inventory.toArray()
@@ -43,27 +50,39 @@ export default function Inventory() {
       setInventory(inventoryData);
     };
     load();
-  }, [activeBusiness]);
+  }, []);
 
   const inventoryView = useMemo(() => {
+    const today = new Date();
+    const warningDate = new Date();
+    warningDate.setDate(today.getDate() + 30);
+    
     return inventory
       .map((item) => {
         const product = products.find((product) => product.id === item.productId);
+        const expDate = product?.expiryDate ? new Date(product.expiryDate) : null;
+        let expiryStatus = 'ok';
+        if (expDate) {
+          if (expDate < today) expiryStatus = 'expired';
+          else if (expDate <= warningDate) expiryStatus = 'warning';
+        }
         return {
           ...item,
           productName: product?.name ?? 'Unknown',
           category: product?.category ?? '',
           unit: product?.unit ?? '',
           expiryDate: product?.expiryDate || '',
+          expiryStatus,
         };
       })
       .filter((item) => {
         if (item.productName === 'Unknown') return false;
         if (filter === 'low') return item.quantity > 0 && item.quantity <= item.lowStockThreshold;
         if (filter === 'out') return item.quantity <= 0;
+        if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
         return true;
       });
-  }, [filter, inventory, products]);
+  }, [filter, categoryFilter, inventory, products]);
 
   const handleAdjust = (item) => {
     setSelectedItem(item);
@@ -75,7 +94,7 @@ export default function Inventory() {
     if (!selectedItem) return;
     setAdjustmentError(''); // Clear previous error
     
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     
     // Check if trying to subtract more than available
     if (adjustForm.type === 'subtract' && adjustForm.quantity > selectedItem.quantity) {
@@ -105,7 +124,7 @@ export default function Inventory() {
   const deleteInventoryItem = async () => {
     if (!deleteItemId) return;
     const idToDelete = deleteItemId;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     try {
       await currentDB.inventory.delete(idToDelete);
       setInventory((current) => current.filter((item) => item.id !== idToDelete));
@@ -133,17 +152,31 @@ export default function Inventory() {
 
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-panel">
         <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600">
-            <Filter className="h-4 w-4" />
-            <select
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              className="bg-transparent outline-none text-slate-900"
-            >
-              <option value="all">All stock</option>
-              <option value="low">Low stock</option>
-              <option value="out">Out of stock</option>
-            </select>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600">
+              <Filter className="h-4 w-4" />
+              <select
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                className="bg-transparent outline-none text-slate-900"
+              >
+                <option value="all">All stock</option>
+                <option value="low">Low stock</option>
+                <option value="out">Out of stock</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600">
+              <select
+                value={categoryFilter}
+                onChange={(event) => setCategoryFilter(event.target.value)}
+                className="bg-transparent outline-none text-slate-900"
+              >
+                <option value="all">All Categories</option>
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="flex items-center gap-3 text-sm text-slate-600">
             <span>{inventoryView.length} items displayed</span>
@@ -168,6 +201,12 @@ export default function Inventory() {
                {inventoryView.map((item) => {
                  const status = item.quantity <= 0 ? 'Out' : item.quantity <= item.lowStockThreshold ? 'Low' : 'OK';
                  const statusClass = status === 'Out' ? 'bg-red-100 text-red-700' : status === 'Low' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
+                 
+                 // Expiry status styling
+                 const expiryClass = item.expiryStatus === 'expired' ? 'bg-red-100 text-red-700 font-semibold' : 
+                                     item.expiryStatus === 'warning' ? 'bg-amber-100 text-amber-700 font-semibold' : 
+                                     'text-slate-700';
+                 const expiryText = item.expiryDate ? new Date(item.expiryDate).toLocaleDateString() : '-';
 
                  return (
                    <tr key={item.id} className="border-b border-slate-200 hover:bg-slate-50">
@@ -175,7 +214,11 @@ export default function Inventory() {
                     <td className="px-4 py-4 text-slate-700">{item.category}</td>
                     <td className="px-4 py-4 text-slate-700">{item.quantity}</td>
                     <td className="px-4 py-4 text-slate-700">{item.unit}</td>
-                    <td className="px-4 py-4 text-slate-700">{item.expiryDate ? new Date(item.expiryDate).toLocaleDateString() : '-'}</td>
+                    <td className="px-4 py-4">
+                      <span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${expiryClass}`}>
+                        {expiryText}
+                      </span>
+                    </td>
                     <td className="px-4 py-4 text-slate-700">{item.lowStockThreshold}</td>
                     <td className="px-4 py-4">
                       <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusClass}`}>{status}</span>

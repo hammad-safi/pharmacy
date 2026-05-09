@@ -8,131 +8,102 @@ const DEMO_DATE = '2024-01-15T00:00:00.000Z';
 
 const demoProducts = [
   {
-    name: 'Demo Product 1',
-    category: 'Test',
-    barcode: 'DEMO001',
-    price: 100,
-    costPrice: 60,
-    unit: 'pcs',
+    name: 'Panadol 500mg',
+    category: 'Analgesics',
+    barcode: 'PANA001',
+    price: 50,
+    costPrice: 40,
+    unit: 'strip',
     image: DEFAULT_IMAGE,
-    description: 'First demo product for testing',
+    description: 'Paracetamol for pain relief',
     createdAt: DEMO_DATE,
+    expiryDate: '2026-12-31',
   },
   {
-    name: 'Demo Product 2',
-    category: 'Test',
-    barcode: 'DEMO002',
-    price: 200,
-    costPrice: 120,
-    unit: 'pcs',
-    image: DEFAULT_IMAGE,
-    description: 'Second demo product for testing',
-    createdAt: DEMO_DATE,
-  },
-  {
-    name: 'Demo Product 3',
-    category: 'Test',
-    barcode: 'DEMO003',
-    price: 150,
-    costPrice: 90,
+    name: 'Amoxicillin 250mg',
+    category: 'Antibiotics',
+    barcode: 'AMOX001',
+    price: 120,
+    costPrice: 100,
     unit: 'box',
     image: DEFAULT_IMAGE,
-    description: 'Third demo product for testing',
+    description: 'Broad-spectrum antibiotic',
     createdAt: DEMO_DATE,
+    expiryDate: '2025-06-30',
+  },
+  {
+    name: 'Cough Syrup',
+    category: 'Syrups',
+    barcode: 'SYRP001',
+    price: 150,
+    costPrice: 120,
+    unit: 'bottle',
+    image: DEFAULT_IMAGE,
+    description: 'Relief from dry cough',
+    createdAt: DEMO_DATE,
+    expiryDate: '2025-12-31',
   },
 ];
 
 const demoSuppliers = [
   {
-    name: 'Demo Supplier 1',
+    name: 'Pharma Distributing Co.',
     phone: '+1234567890',
-    email: 'supplier1@demo.com',
-    address: '123 Test Street',
+    email: 'sales@pharmadist.com',
+    address: 'Medical Plaza, Floor 2',
     createdAt: DEMO_DATE,
   },
   {
-    name: 'Demo Supplier 2',
+    name: 'LifeCare Meds',
     phone: '+0987654321',
-    email: 'supplier2@demo.com',
-    address: '456 Demo Avenue',
+    email: 'orders@lifecare.com',
+    address: 'Health Way Boulevard',
     createdAt: DEMO_DATE,
   },
 ];
 
 const demoCustomers = [
   {
-    name: 'Demo Customer 1',
+    name: 'John Doe',
     phone: '0300-1111111',
-    email: 'customer1@demo.com',
-    address: '789 Customer Lane',
-    createdAt: DEMO_DATE,
-  },
-];
-
-const demoStudents = [
-  {
-    name: 'Demo Student 1',
-    fatherName: 'Father Name',
-    rollNumber: 'STU-DEMO-001',
-    phone: '0312-2222222',
-    fatherPhone: '0300-3333333',
-    class: 'Class 5',
-    address: 'Demo Address',
+    email: 'john@example.com',
+    address: 'House 123, Street 4',
     createdAt: DEMO_DATE,
   },
 ];
 
 const demoExpenses = [
   {
-    title: 'Demo Expense',
+    title: 'Electricity Bill',
     amount: 5000,
-    category: 'Testing',
+    category: 'Utilities',
     date: DEMO_DATE,
-    note: 'This is demo data',
+    note: 'Monthly shop bill',
   },
 ];
 
 const demoSettings = [
-  { key: 'shopName', value: 'Demo Shop' },
+  { key: 'shopName', value: 'Pharmacy Store' },
   { key: 'currency', value: 'Rs' },
 ];
 // ============================================
-// CATEGORY COLORS - Business-specific
+// CATEGORY COLORS - Pharmacy
 // ============================================
 export const categoryColors = {
-  general: {
-    Biscuits: '#2563eb',
-    Chocolates: '#f97316',
-    Beverages: '#14b8a6',
-    Snacks: '#e11d48',
-    Dairy: '#8b5cf6',
-  },
-  jaggery: {
-    'Jaggery Blocks': '#92400e',
-    'Jaggery Powder': '#f59e0b',
-    Molasses: '#78350f',
-    'Jaggery Cubes': '#d97706',
-    'Palm Jaggery': '#b45309',
-    'Jaggery Snacks': '#fcd34d',
-    'Date Jaggery': '#78350f',
-    'Molasses Powder': '#92400e',
-    Syrups: '#d97706',
-    'Sugarcane Jaggery': '#f59e0b',
-  },
-  cosmetics: {
-    Skincare: '#ec4899',
-    Makeup: '#8b5cf6',
-    Fragrances: '#f472b6',
-    'Hair Care': '#a855f7',
-    'Body Care': '#d946ef',
-    'Nail Care': '#f0abfc',
+  pharmacy: {
+    Analgesics: '#10b981',
+    Antibiotics: '#059669',
+    Syrups: '#34d399',
+    Injections: '#047857',
+    FirstAid: '#6ee7b7',
+    Supplements: '#065f46',
   },
 };
 
 // ============================================
 // SEED DATABASE FUNCTION
 // ============================================
-export async function seedDatabase(targetDB, businessType = 'general') {
+export async function seedDatabase(targetDB) {
   // Only seed demo data in development mode
   if (import.meta.env.DEV !== true) {
     console.log('Production mode: Skipping demo data. Database stays empty.');
@@ -175,14 +146,10 @@ export async function seedDatabase(targetDB, businessType = 'general') {
     // Add settings
     await targetDB.settings.bulkPut(demoSettings);
 
-    // Add customers/students based on business type
-    if (businessType === 'general') {
-      await targetDB.students.bulkAdd(demoStudents);
-    } else {
-      await targetDB.customers.bulkAdd(demoCustomers);
-    }
+    // Add customers
+    await targetDB.customers.bulkAdd(demoCustomers);
 
-    console.log(`Demo data loaded successfully for development (${businessType} business)`);
+    console.log('Demo data loaded successfully for development (Pharmacy business)');
   } catch (error) {
     console.error('Failed to seed demo data:', error);
   }

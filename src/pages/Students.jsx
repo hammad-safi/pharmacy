@@ -6,13 +6,12 @@ import PageHeader from '@/components/PageHeader';
 import StatsCard from '@/components/StatsCard';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { initDB, getDB } from '@/lib/db';
-import { formatCurrency, forceRepaintAfterRender } from '@/lib/utils';
+import { formatCurrency, forceRepaintAfterRender, removeLeadingZeros } from '@/lib/utils';
 import { useSettings } from '@/hooks/useSettings';
 import { useBusiness } from '@/contexts/BusinessContext';
 
 export default function Students() {
   const navigate = useNavigate();
-  const { activeBusiness } = useBusiness();
   const [students, setStudents] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState('All Classes');
@@ -29,11 +28,11 @@ export default function Students() {
 
   useEffect(() => {
     loadStudents();
-  }, [activeBusiness]);
+  }, []);
 
   const loadStudents = async () => {
-    await initDB(activeBusiness);
-    const currentDB = getDB(activeBusiness);
+    await initDB();
+    const currentDB = getDB();
     const studentsData = await currentDB.students.toArray();
 
     const studentsWithBalance = await Promise.all(
@@ -96,7 +95,7 @@ export default function Students() {
 
   const handleDeleteStudent = async () => {
     if (!selectedStudent?.id) return;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     await currentDB.students.delete(selectedStudent.id);
     await currentDB.studentLedger.where('studentId').equals(selectedStudent.id).delete();
     setStudents((current) => current.filter((s) => s.id !== selectedStudent.id));
@@ -133,7 +132,7 @@ export default function Students() {
     setConfirmBulkDelete(false);
     setIsDeleting(true);
     try {
-      const currentDB = getDB(activeBusiness);
+      const currentDB = getDB();
       
       // Use bulk delete for better performance
       await currentDB.students.bulkDelete(selectedIds);
@@ -162,8 +161,8 @@ export default function Students() {
   }, [filteredStudents, selectedIds]);
 
   const handleSaveStudent = async (formData, isEdit = false) => {
-    await initDB(activeBusiness);
-    const currentDB = getDB(activeBusiness);
+    await initDB();
+    const currentDB = getDB();
     
     if (isEdit && formData.id) {
       await currentDB.students.update(formData.id, {
@@ -532,6 +531,148 @@ function StudentModal({ student, onClose, onSave }) {
               className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
             >
               {student ? 'Update Student' : 'Save Student'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function ChargeModal({ studentId, onClose, onSave }) {
+  const [amount, setAmount] = useState('');
+  const [description, setDescription] = useState('');
+  const settings = useSettings();
+  const currency = settings?.currency ?? 'Rs';
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const currentDB = getDB();
+    await currentDB.studentLedger.add({
+      studentId,
+      type: 'charge',
+      amount: Number(amount),
+      description: description || 'Purchase',
+      date: new Date().toISOString()
+    });
+    onSave();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+      <div className="bg-white rounded-lg p-6 w-full max-w-md">
+        <h2 className="text-xl font-bold mb-4">Add Charge</h2>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Amount ({currency}) *</label>
+            <input
+              type="text"
+              inputMode="decimal"
+              min="1"
+              step="0.01"
+              required
+              value={amount}
+              onChange={(e) => setAmount(removeLeadingZeros(e.target.value))}
+              className="mt-1 block w-full border rounded-md px-3 py-2"
+              placeholder="0.00"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Description</label>
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="mt-1 block w-full border rounded-md px-3 py-2"
+              placeholder="Purchase description"
+            />
+          </div>
+
+          <div className="flex gap-2 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 bg-gray-200 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="flex-1 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700"
+            >
+              Add Charge
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function PaymentModal({ studentId, onClose, onSave }) {
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const settings = useSettings();
+  const currency = settings?.currency ?? 'Rs';
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const currentDB = getDB();
+    await currentDB.studentLedger.add({
+      studentId,
+      type: 'payment',
+      amount: Number(amount),
+      description: note || 'Payment received',
+      date: new Date().toISOString()
+    });
+    onSave();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+      <div className="bg-white rounded-lg p-6 w-full max-w-md">
+        <h2 className="text-xl font-bold mb-4">Record Payment</h2>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Amount ({currency}) *</label>
+            <input
+              type="text"
+              inputMode="decimal"
+              min="1"
+              step="0.01"
+              required
+              value={amount}
+              onChange={(e) => setAmount(removeLeadingZeros(e.target.value))}
+              className="mt-1 block w-full border rounded-md px-3 py-2"
+              placeholder="0.00"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Note</label>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="mt-1 block w-full border rounded-md px-3 py-2"
+              placeholder="Payment note"
+            />
+          </div>
+
+          <div className="flex gap-2 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 bg-gray-200 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="flex-1 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+            >
+              Record Payment
             </button>
           </div>
         </form>

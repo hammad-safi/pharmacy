@@ -12,7 +12,7 @@ export default function CustomerDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const customerId = Number(id);
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const [customer, setCustomer] = useState(null);
   const [ledger, setLedger] = useState([]);
   const [balance, setBalance] = useState({ totalCharged: 0, totalPaid: 0, balance: 0 });
@@ -29,11 +29,11 @@ export default function CustomerDetail() {
 
   useEffect(() => {
     loadCustomerData();
-  }, [customerId, activeBusiness]);
+  }, [customerId]);
 
   const loadCustomerData = async () => {
-    await initDB(activeBusiness);
-    const currentDB = getDB(activeBusiness);
+    await initDB();
+    const currentDB = getDB();
 
     const customerData = await currentDB.customers.get(customerId);
     if (!customerData) return;
@@ -226,7 +226,7 @@ export default function CustomerDetail() {
       {/* Hidden Printable Content */}
       <div ref={printRef} style={{ display: 'none' }} className="p-8">
         <div className="text-center border-b-2 border-black pb-4 mb-4">
-          <p className="text-2xl font-bold">Offline Shop ERP</p>
+          <p className="text-2xl font-bold">Pharmacy Store ERP</p>
           <p className="text-lg">Customer Account Statement</p>
           <p className="text-sm text-gray-600">Date: {new Date().toLocaleDateString()}</p>
         </div>
@@ -284,12 +284,12 @@ function ChargeModal({ customerId, onClose, onSave }) {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const settings = useSettings();
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const currency = settings?.currency ?? 'Rs';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     await currentDB.customerLedger.add({
       customerId,
       type: 'charge',
@@ -357,12 +357,12 @@ function PaymentModal({ customerId, onClose, onSave }) {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const settings = useSettings();
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const currency = settings?.currency ?? 'Rs';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     await currentDB.customerLedger.add({
       customerId,
       type: 'payment',

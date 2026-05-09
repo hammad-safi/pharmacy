@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { RefreshCw, Download, Upload, Trash2 } from 'lucide-react';
+import { RefreshCw, Download, Upload, Trash2, Printer } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useSettings } from '@/hooks/useSettings';
@@ -9,13 +9,16 @@ import { forceRepaintAfterRender } from '@/lib/utils';
 
 export default function Settings() {
   const settings = useSettings();
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const [form, setForm] = useState({
     shopName: settings?.shopName || '',
     currency: settings?.currency || '',
     address: settings?.address || '',
     phone: settings?.phone || '',
+    receiptPrinter: settings?.receiptPrinter || '',
+    labelPrinter: settings?.labelPrinter || '',
   });
+  const [availablePrinters, setAvailablePrinters] = useState([]);
   const [saved, setSaved] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetDone, setResetDone] = useState(false);
@@ -36,18 +39,37 @@ export default function Settings() {
         currency: settings.currency || '',
         address: settings.address || '',
         phone: settings.phone || '',
+        receiptPrinter: settings.receiptPrinter || '',
+        labelPrinter: settings.labelPrinter || '',
       });
     }
   }, [settings]);
 
+  // Fetch available OS printers
+  useEffect(() => {
+    const fetchPrinters = async () => {
+      if (window.electronAPI && window.electronAPI.getPrinters) {
+        try {
+          const printers = await window.electronAPI.getPrinters();
+          setAvailablePrinters(printers);
+        } catch (err) {
+          console.error('Failed to fetch printers:', err);
+        }
+      }
+    };
+    fetchPrinters();
+  }, []);
+
   const handleSave = async (e) => {
     e.preventDefault();
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     
     await currentDB.settings.put({ key: 'shopName', value: form.shopName });
     await currentDB.settings.put({ key: 'currency', value: form.currency });
     await currentDB.settings.put({ key: 'address', value: form.address });
     await currentDB.settings.put({ key: 'phone', value: form.phone });
+    await currentDB.settings.put({ key: 'receiptPrinter', value: form.receiptPrinter });
+    await currentDB.settings.put({ key: 'labelPrinter', value: form.labelPrinter });
     
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
@@ -57,8 +79,8 @@ export default function Settings() {
     setConfirmReset(false);
     setResetting(true);
     try {
-      await resetDatabase(activeBusiness);
-      await initDB(activeBusiness);
+      await resetDatabase();
+      await initDB();
       setResetDone(true);
       setTimeout(() => setResetDone(false), 5000);
       forceRepaintAfterRender();
@@ -89,10 +111,9 @@ export default function Settings() {
   const handleExportData = async () => {
     setExporting(true);
     try {
-      const currentDB = getDB(activeBusiness);
-      const exportBusiness = activeBusiness || 'general';
+      const currentDB = getDB();
       const exportData = {
-        business: exportBusiness,
+        business: 'pharmacy',
         exportDate: new Date().toISOString(),
         data: {
           products: await currentDB.products.toArray(),
@@ -101,8 +122,6 @@ export default function Settings() {
           sales: await currentDB.sales.toArray(),
           suppliers: await currentDB.suppliers.toArray(),
           expenses: await currentDB.expenses.toArray(),
-          students: await currentDB.students.toArray(),
-          studentLedger: await currentDB.studentLedger.toArray(),
           salesReturns: await currentDB.salesReturns.toArray(),
           settings: await currentDB.settings.toArray(),
           customers: await currentDB.customers.toArray(),
@@ -116,7 +135,7 @@ export default function Settings() {
       const url = URL.createObjectURL(dataBlob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `backup-${exportBusiness}-${new Date().toISOString().substring(0, 10)}.json`;
+      link.download = `backup-pharmacy-${new Date().toISOString().substring(0, 10)}.json`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -141,7 +160,7 @@ export default function Settings() {
       const importData = JSON.parse(fileContent);
       
       // Check if business matches, but allow import if business field is missing (backward compatibility)
-      if (importData.business && importData.business !== activeBusiness) {
+      if (importData.business && importData.business !== 'pharmacy') {
         // Store the import data and show confirm dialog instead of window.confirm
         setConfirmImportMismatch(importData);
         setImporting(false);
@@ -161,7 +180,7 @@ export default function Settings() {
 
   const performImport = async (importData) => {
     try {
-      const currentDB = getDB(activeBusiness);
+      const currentDB = getDB();
       
       // Clear existing data
       await Promise.all([
@@ -171,8 +190,6 @@ export default function Settings() {
         currentDB.sales.clear(),
         currentDB.suppliers.clear(),
         currentDB.expenses.clear(),
-        currentDB.students.clear(),
-        currentDB.studentLedger.clear(),
         currentDB.salesReturns.clear(),
         currentDB.customers.clear(),
         currentDB.customerLedger.clear(),
@@ -187,8 +204,6 @@ export default function Settings() {
         currentDB.sales.bulkPut(importData.data.sales || []),
         currentDB.suppliers.bulkPut(importData.data.suppliers || []),
         currentDB.expenses.bulkPut(importData.data.expenses || []),
-        currentDB.students.bulkPut(importData.data.students || []),
-        currentDB.studentLedger.bulkPut(importData.data.studentLedger || []),
         currentDB.salesReturns.bulkPut(importData.data.salesReturns || []),
         currentDB.customers.bulkPut(importData.data.customers || []),
         currentDB.customerLedger.bulkPut(importData.data.customerLedger || []),
@@ -217,7 +232,7 @@ export default function Settings() {
   const handleClearAllData = async () => {
     setConfirmClear(false);
     try {
-      const currentDB = getDB(activeBusiness);
+      const currentDB = getDB();
       await Promise.all([
         currentDB.products.clear(),
         currentDB.inventory.clear(),
@@ -225,8 +240,6 @@ export default function Settings() {
         currentDB.sales.clear(),
         currentDB.suppliers.clear(),
         currentDB.expenses.clear(),
-        currentDB.students.clear(),
-        currentDB.studentLedger.clear(),
         currentDB.salesReturns.clear(),
         currentDB.customers.clear(),
         currentDB.customerLedger.clear(),
@@ -290,6 +303,56 @@ export default function Settings() {
             </div>
           </div>
 
+          <div className="pt-6 border-t border-slate-100">
+            <div className="flex items-center gap-2 mb-4">
+              <Printer className="h-5 w-5 text-slate-700" />
+              <h3 className="text-base font-bold text-slate-900">Hardware & Printing</h3>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="space-y-2">
+                <span className="text-sm font-medium text-slate-700">Receipt Printer (Thermal)</span>
+                <select
+                  value={form.receiptPrinter}
+                  onChange={(e) => setForm((current) => ({ ...current, receiptPrinter: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none transition-colors focus:border-blue-500 focus:bg-white"
+                >
+                  <option value="">-- Select Printer --</option>
+                  {availablePrinters.map((printer) => (
+                    <option key={printer.name} value={printer.name}>
+                      {printer.name} {printer.status !== 0 ? '(' + printer.status + ')' : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-500">For 80mm POS receipts.</p>
+              </label>
+
+              <label className="space-y-2">
+                <span className="text-sm font-medium text-slate-700">QR Label Printer</span>
+                <select
+                  value={form.labelPrinter}
+                  onChange={(e) => setForm((current) => ({ ...current, labelPrinter: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none transition-colors focus:border-blue-500 focus:bg-white"
+                >
+                  <option value="">-- Select Printer --</option>
+                  {availablePrinters.map((printer) => (
+                    <option key={printer.name} value={printer.name}>
+                      {printer.name} {printer.status !== 0 ? '(' + printer.status + ')' : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-500">For product QR code stickers.</p>
+              </label>
+              
+              <div className="space-y-2">
+                <span className="text-sm font-medium text-slate-700 block">Reports Printer</span>
+                <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500">
+                  System Default Dialog
+                </div>
+                <p className="text-xs text-slate-500">Uses standard A4 print dialog.</p>
+              </div>
+            </div>
+          </div>
+
           <div className="flex items-center gap-4">
             <button
               type="submit"
@@ -317,7 +380,7 @@ export default function Settings() {
           <h3 className="text-base font-bold text-red-900">Danger Zone</h3>
         </div>
         <p className="text-sm text-red-700 mb-4">
-          Resetting will permanently delete ALL data (products, sales, purchases, inventory, {activeBusiness === 'general' ? 'students' : 'customers'}, etc.) for the current business. The database will be completely empty. This action cannot be undone.
+          Resetting will permanently delete ALL data (products, sales, purchases, inventory, customers, etc.) for the pharmacy. The database will be completely empty. This action cannot be undone.
         </p>
         <div className="flex items-center gap-4">
           <button
@@ -326,7 +389,7 @@ export default function Settings() {
             className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <RefreshCw className={`h-4 w-4 ${resetting ? 'animate-spin' : ''}`} />
-            {resetting ? 'Resetting...' : `Reset ${activeBusiness === 'general' ? 'General Store' : activeBusiness === 'jaggery' ? 'Jaggery Business' : 'Cosmetics Business'} Data`}
+            {resetting ? 'Resetting...' : 'Reset Pharmacy Data'}
           </button>
           {resetDone && (
             <span className="flex items-center gap-1 text-sm font-medium text-green-600">
@@ -416,7 +479,7 @@ export default function Settings() {
       <ConfirmDialog
         open={confirmReset}
         title="Reset all data?"
-        description={`This will permanently delete ALL data for this business (products, sales, inventory, ${activeBusiness === 'general' ? 'students' : 'customers'}, etc.). The database will be completely empty. This action cannot be undone.`}
+        description="This will permanently delete ALL data for the pharmacy (products, sales, inventory, customers, etc.). The database will be completely empty. This action cannot be undone."
         confirmText="Reset"
         cancelText="Cancel"
         onCancel={() => setConfirmReset(false)}
@@ -436,7 +499,7 @@ export default function Settings() {
       <ConfirmDialog
         open={!!confirmImportMismatch}
         title="Business mismatch"
-        description={confirmImportMismatch ? `Backup is for "${confirmImportMismatch.business}" business, but you are importing to "${activeBusiness}" business. Continue anyway?` : ''}
+        description={confirmImportMismatch ? `Backup is for "${confirmImportMismatch.business}" business, but you are importing to pharmacy. Continue anyway?` : ''}
         confirmText="Import Anyway"
         cancelText="Cancel"
         onCancel={() => setConfirmImportMismatch(null)}

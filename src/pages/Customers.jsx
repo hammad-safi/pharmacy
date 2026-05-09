@@ -6,13 +6,13 @@ import PageHeader from '@/components/PageHeader';
 import StatsCard from '@/components/StatsCard';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { initDB, getDB } from '@/lib/db';
-import { formatCurrency, forceRepaintAfterRender } from '@/lib/utils';
+import { formatCurrency, forceRepaintAfterRender, removeLeadingZeros } from '@/lib/utils';
 import { useSettings } from '@/hooks/useSettings';
 import { useBusiness } from '@/contexts/BusinessContext';
 
 export default function Customers() {
   const navigate = useNavigate();
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const [customers, setCustomers] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -28,11 +28,11 @@ export default function Customers() {
 
   useEffect(() => {
     loadCustomers();
-  }, [activeBusiness]);
+  }, []);
 
   const loadCustomers = async () => {
-    await initDB(activeBusiness);
-    const currentDB = getDB(activeBusiness);
+    await initDB();
+    const currentDB = getDB();
     const customersData = await currentDB.customers.toArray();
 
     const customersWithBalance = await Promise.all(
@@ -86,7 +86,7 @@ export default function Customers() {
 
   const handleDeleteCustomer = async () => {
     if (!selectedCustomer?.id) return;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     await currentDB.customers.delete(selectedCustomer.id);
     await currentDB.customerLedger.where('customerId').equals(selectedCustomer.id).delete();
     setCustomers((current) => current.filter((c) => c.id !== selectedCustomer.id));
@@ -120,7 +120,7 @@ export default function Customers() {
     setConfirmBulkDelete(false);
     setIsDeleting(true);
     try {
-      const currentDB = getDB(activeBusiness);
+      const currentDB = getDB();
       await currentDB.customerLedger.where('customerId').anyOf(selectedIds).delete();
       await currentDB.customers.bulkDelete(selectedIds);
       setCustomers(prev => prev.filter(c => !selectedIds.includes(c.id)));
@@ -141,7 +141,7 @@ export default function Customers() {
   }, [filteredCustomers, selectedIds]);
 
   const handleSaveCustomer = async (formData, isEdit = false) => {
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     
     if (isEdit && formData.id) {
       await currentDB.customers.update(formData.id, {

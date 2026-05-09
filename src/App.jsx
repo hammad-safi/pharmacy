@@ -11,8 +11,6 @@ const Inventory = lazy(() => import('@/pages/Inventory'));
 const Sales = lazy(() => import('@/pages/Sales'));
 const Purchases = lazy(() => import('@/pages/Purchases'));
 const Suppliers = lazy(() => import('@/pages/Suppliers'));
-const Students = lazy(() => import('@/pages/Students'));
-const StudentDetail = lazy(() => import('@/pages/StudentDetail'));
 const Customers = lazy(() => import('@/pages/Customers'));
 const CustomerDetail = lazy(() => import('@/pages/CustomerDetail'));
 const Expenses = lazy(() => import('@/pages/Expenses'));
@@ -30,11 +28,8 @@ const LoadingFallback = () => (
   </div>
 );
 
-// Wrapper component to handle conditional routing based on business type
+// Wrapper component to handle routing
 function BusinessRoutes() {
-  const { activeBusiness } = useBusiness();
-  const isGeneralStore = activeBusiness === 'general';
-
   return (
     <Suspense fallback={<LoadingFallback />}>
       <Routes>
@@ -44,17 +39,8 @@ function BusinessRoutes() {
         <Route path="/sales" element={<Sales />} />
         <Route path="/purchases" element={<Purchases />} />
         <Route path="/suppliers" element={<Suppliers />} />
-        {isGeneralStore ? (
-          <>
-            <Route path="/students" element={<Students />} />
-            <Route path="/students/:id" element={<StudentDetail />} />
-          </>
-        ) : (
-          <>
-            <Route path="/customers" element={<Customers />} />
-            <Route path="/customers/:id" element={<CustomerDetail />} />
-          </>
-        )}
+        <Route path="/customers" element={<Customers />} />
+        <Route path="/customers/:id" element={<CustomerDetail />} />
         <Route path="/expenses" element={<Expenses />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/monthly-records" element={<MonthlyRecords />} />

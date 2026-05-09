@@ -9,7 +9,7 @@ import { forceRepaintAfterRender } from '@/lib/utils';
 import { useBusiness } from '@/contexts/BusinessContext';
 
 export default function Suppliers() {
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const [suppliers, setSuppliers] = useState([]);
   const { selectedIds, isSelected, toggleOne, toggleAll, clearSelection, isAllSelected, selectedCount } = useMultiSelect(suppliers);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -26,18 +26,18 @@ export default function Suppliers() {
 
   useEffect(() => {
     const load = async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
+      await initDB();
+      const currentDB = getDB();
       const suppliersData = await currentDB.suppliers.toArray();
       setSuppliers(suppliersData);
     };
     load();
-  }, [activeBusiness]);
+  }, []);
 
   const saveSupplier = async (event) => {
     event.preventDefault();
     if (!form.name) return;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     if (editId) {
       await currentDB.suppliers.update(editId, form);
       setSuppliers((current) => current.map((item) => (item.id === editId ? { ...item, ...form } : item)));
@@ -56,7 +56,7 @@ export default function Suppliers() {
 
   const deleteSupplier = async () => {
     if (!editId) return;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     await currentDB.suppliers.delete(editId);
     setSuppliers((current) => current.filter((supplier) => supplier.id !== editId));
     setEditId(null);
@@ -74,7 +74,7 @@ export default function Suppliers() {
     setConfirmBulkDelete(false);
     setIsDeleting(true);
     try {
-      const currentDB = getDB(activeBusiness);
+      const currentDB = getDB();
       await currentDB.suppliers.bulkDelete(selectedIds);
       setSuppliers((prev) => prev.filter((s) => !selectedIds.includes(s.id)));
       clearSelection();

@@ -15,7 +15,7 @@ const getLocalDateString = (date) => {
 };
 
 export default function Reports() {
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const today = new Date();
   const thirtyDaysAgo = new Date(today);
   thirtyDaysAgo.setDate(today.getDate() - 30);
@@ -31,8 +31,8 @@ export default function Reports() {
 
   useEffect(() => {
     const load = async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
+      await initDB();
+      const currentDB = getDB();
       const [productsData, purchaseData, salesData, expenseData, inventoryData] = await Promise.all([
         currentDB.products.toArray(),
         currentDB.purchases.toArray(),
@@ -47,7 +47,7 @@ export default function Reports() {
       setInventory(inventoryData);
     };
     load();
-  }, [activeBusiness]);
+  }, []);
 
   const { from, to } = useMemo(() => {
     const [fromYear, fromMonth, fromDay] = range.from.split('-').map(Number);
@@ -179,8 +179,31 @@ export default function Reports() {
         </div>
       </div>
 
-      <PrintWrapper title="Profit & Loss Report" printLabel="Profit & Loss Report">
-        <div className="space-y-6">
+      <PrintWrapper title="Business Report" printLabel="Business Report">
+        <style dangerouslySetInnerHTML={{ __html: 
+          "@media print { " +
+          "@page { size: A4 portrait; margin: 20mm; } " +
+          "body { font-family: Arial, sans-serif; font-size: 13px; color: #000; background: #fff; } " +
+          "h1, h2, h3 { font-size: 18px; color: #000; margin-bottom: 10px; margin-top: 20px; } " +
+          "table { width: 100%; border-collapse: collapse; margin-bottom: 20px; border: 1px solid #ccc; } " +
+          "th, td { border: 1px solid #ccc; padding: 8px; text-align: left; } " +
+          "th { background-color: #f2f2f2 !important; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact; } " +
+          "tr:nth-child(even) { background-color: #f9f9f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } " +
+          ".page-break { page-break-before: always; } " +
+          ".screen-only { display: none !important; } " +
+          ".print-only { display: block !important; } " +
+          ".report-header { text-align: center; margin-bottom: 30px; } " +
+          ".report-header p { margin: 2px 0; color: #333; } " +
+          ".text-right { text-align: right; } " +
+          "} " +
+          "@media screen { " +
+          ".print-only { display: none !important; } " +
+          ".screen-only { display: block; } " +
+          "}"
+        }} />
+
+        {/* Screen View */}
+        <div className="space-y-6 screen-only">
           <section className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
             <h3 className="mb-4 text-lg font-semibold text-slate-900">Sales Report</h3>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -222,6 +245,119 @@ export default function Reports() {
               )}
             </div>
           </section>
+        </div>
+
+        {/* Print View */}
+        <div className="print-only">
+          <div className="report-header">
+            <p><strong>Report Period:</strong> {range.from} to {range.to}</p>
+            <p><strong>Printed on:</strong> {new Date().toLocaleString()}</p>
+          </div>
+
+          <div>
+            <h3>Sales Summary</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Customer</th>
+                  <th className="text-right">Items Sold</th>
+                  <th className="text-right">Revenue</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeFilteredSales.map(sale => (
+                  <tr key={sale.id}>
+                    <td>{new Date(sale.date).toLocaleDateString()}</td>
+                    <td>{sale.customerName || 'Walk-in'}</td>
+                    <td className="text-right">{sale.items?.reduce((sum, item) => sum + item.qty, 0) || 0}</td>
+                    <td className="text-right">{formatCurrency(sale.totalAmount, currency)}</td>
+                  </tr>
+                ))}
+                {activeFilteredSales.length === 0 && (
+                  <tr><td colSpan="4" className="text-center">No sales in this period.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="page-break">
+            <h3>Purchases Summary</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Supplier</th>
+                  <th className="text-right">Items</th>
+                  <th className="text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredPurchases.map(purchase => (
+                  <tr key={purchase.id}>
+                    <td>{new Date(purchase.date).toLocaleDateString()}</td>
+                    <td>{purchase.supplier || 'N/A'}</td>
+                    <td className="text-right">{purchase.quantity || 0}</td>
+                    <td className="text-right">{formatCurrency(purchase.totalCost, currency)}</td>
+                  </tr>
+                ))}
+                {filteredPurchases.length === 0 && (
+                  <tr><td colSpan="4" className="text-center">No purchases in this period.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="page-break">
+            <h3>Expenses Summary</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Category</th>
+                  <th>Description</th>
+                  <th className="text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredExpenses.map(expense => (
+                  <tr key={expense.id}>
+                    <td>{new Date(expense.date).toLocaleDateString()}</td>
+                    <td>{expense.category}</td>
+                    <td>{expense.title}</td>
+                    <td className="text-right">{formatCurrency(expense.amount, currency)}</td>
+                  </tr>
+                ))}
+                {filteredExpenses.length === 0 && (
+                  <tr><td colSpan="4" className="text-center">No expenses in this period.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="page-break">
+            <h3>Grand Totals</h3>
+            <table>
+              <tbody>
+                <tr>
+                  <td><strong>Total Sales Revenue</strong></td>
+                  <td className="text-right"><strong>{formatCurrency(totalSales, currency)}</strong></td>
+                </tr>
+                <tr>
+                  <td><strong>Total Purchases Cost</strong></td>
+                  <td className="text-right"><strong>{formatCurrency(totalPurchases, currency)}</strong></td>
+                </tr>
+                <tr>
+                  <td><strong>Total Expenses</strong></td>
+                  <td className="text-right"><strong>{formatCurrency(totalExpenses, currency)}</strong></td>
+                </tr>
+                <tr>
+                  <td><strong>Net Profit</strong></td>
+                  <td className="text-right"><strong>{formatCurrency(netProfit, currency)}</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </PrintWrapper>
     </div>

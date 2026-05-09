@@ -1,39 +1,23 @@
 import { useEffect, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { initDB, getDB } from '@/lib/db';
-import { useBusiness } from '@/contexts/BusinessContext';
 
-const getDefaultSettings = (businessType = 'general') => {
-  const businessDefaults = {
-    general: {
-      shopName: 'My Offline Shop',
-      currency: 'Rs',
-      address: '',
-      phone: '',
-    },
-    jaggery: {
-      shopName: 'Jaggery Shop',
-      currency: 'PKR',
-      address: '',
-      phone: '',
-    },
-    cosmetics: {
-      shopName: 'Cosmetics Shop',
-      currency: 'PKR',
-      address: '',
-      phone: '',
-    },
+const getDefaultSettings = () => {
+  return {
+    shopName: 'Pharmacy Store',
+    currency: 'Rs',
+    address: '',
+    phone: '',
   };
-  return businessDefaults[businessType] || businessDefaults.general;
 };
 
-const mapSettings = (rows, businessType = 'general') => {
+const mapSettings = (rows) => {
   const map = {};
   rows.forEach((row) => {
     map[row.key] = row.value;
   });
 
-  const defaults = getDefaultSettings(businessType);
+  const defaults = getDefaultSettings();
   return {
     shopName: map['shopName'] ?? defaults.shopName,
     currency: map['currency'] ?? defaults.currency,
@@ -43,8 +27,7 @@ const mapSettings = (rows, businessType = 'general') => {
 };
 
 export const useSettings = () => {
-  const { activeBusiness } = useBusiness();
-  const defaultSettings = getDefaultSettings(activeBusiness);
+  const defaultSettings = getDefaultSettings();
   const [settings, setSettings] = useState(defaultSettings);
 
   useEffect(() => {
@@ -52,13 +35,13 @@ export const useSettings = () => {
     let mounted = true;
 
     const loadSettings = async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
+      await initDB();
+      const currentDB = getDB();
       
       subscription = liveQuery(() => currentDB.settings.toArray()).subscribe({
         next: (rows) => {
           if (mounted) {
-            setSettings(mapSettings(rows, activeBusiness));
+            setSettings(mapSettings(rows));
           }
         },
       });
@@ -70,7 +53,7 @@ export const useSettings = () => {
       mounted = false;
       subscription?.unsubscribe();
     };
-  }, [activeBusiness]);
+  }, []);
 
   return settings;
 };

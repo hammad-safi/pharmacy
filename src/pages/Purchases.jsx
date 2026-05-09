@@ -11,7 +11,7 @@ import { useMultiSelect } from '@/hooks/useMultiSelect';
 import { useBusiness } from '@/contexts/BusinessContext';
 
 export default function Purchases() {
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const [products, setProducts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [inventory, setInventory] = useState([]);
@@ -35,8 +35,8 @@ export default function Purchases() {
 
   useEffect(() => {
     const load = async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
+      await initDB();
+      const currentDB = getDB();
       const [productsData, suppliersData, purchasesData, inventoryData] = await Promise.all([
         currentDB.products.toArray(),
         currentDB.suppliers.toArray(),
@@ -51,7 +51,7 @@ export default function Purchases() {
       if (suppliersData[0]) setForm((current) => ({ ...current, supplierId: suppliersData[0].id }));
     };
     load();
-  }, [activeBusiness]);
+  }, []);
 
   const selectedProduct = useMemo(() => products.find((product) => product.id === form.productId), [products, form.productId]);
   const selectedSupplier = useMemo(
@@ -76,7 +76,7 @@ export default function Purchases() {
       return;
     }
     if (!selectedProduct) return;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     const purchase = {
       productId: selectedProduct.id,
       productName: selectedProduct.name,
@@ -107,10 +107,10 @@ export default function Purchases() {
     await currentDB.priceHistory.add({
       productId: selectedProduct.id,
       type: 'purchase',
-      purchasePrice: form.costPrice,
+      purchasePrice: cost,
       wac: wac,
       date: new Date(form.date).toISOString(),
-      quantity: form.quantity,
+      quantity: qty,
       supplier: selectedSupplier?.name,
     });
     
@@ -120,7 +120,7 @@ export default function Purchases() {
     }
 
     if (inventoryItem && inventoryItem.id) {
-      const updatedQuantity = inventoryItem.quantity + form.quantity;
+      const updatedQuantity = inventoryItem.quantity + qty;
       await currentDB.inventory.update(inventoryItem.id, {
         quantity: updatedQuantity,
         lastUpdated: new Date().toISOString(),
@@ -136,7 +136,7 @@ export default function Purchases() {
     } else {
       const newInventoryId = await currentDB.inventory.add({
         productId: selectedProduct.id,
-        quantity: form.quantity,
+        quantity: qty,
         lowStockThreshold: 5,
         lastUpdated: new Date().toISOString(),
         expiryDate: form.expiryDate || null,
@@ -146,7 +146,7 @@ export default function Purchases() {
         {
           id: newInventoryId,
           productId: selectedProduct.id,
-          quantity: form.quantity,
+          quantity: qty,
           lowStockThreshold: 5,
           lastUpdated: new Date().toISOString(),
         },
@@ -158,7 +158,7 @@ export default function Purchases() {
   const deletePurchase = async (purchase) => {
     if (!purchase.id) return;
 
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     await currentDB.purchases.delete(purchase.id);
     setPurchases((current) => current.filter((item) => item.id !== purchase.id));
 
@@ -210,7 +210,7 @@ export default function Purchases() {
     setConfirmBulkDelete(false);
     setIsDeleting(true);
     try {
-      const currentDB = getDB(activeBusiness);
+      const currentDB = getDB();
       
       // Reverse inventory for each purchase before deleting
       const purchasesToDelete = purchases.filter((p) => selectedIds.includes(p.id));

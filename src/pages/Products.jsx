@@ -12,12 +12,14 @@ import { useSettings } from '@/hooks/useSettings';
 import { useBusiness } from '@/contexts/BusinessContext';
 
 const units = ['pcs', 'kg', 'litre', 'bottle', 'pack'];
-const DEFAULT_CATEGORIES = ['Biscuits', 'Chocolates', 'Beverages', 'Snacks', 'Dairy', 'Grocery'];
+const DEFAULT_CATEGORIES = ['Antibiotics', 'Vitamins', 'Painkillers', 'Syrup', 'Injections', 'Tablets', 'Creams', 'Other'];
 
-const ProductFormModal = memo(forwardRef(({ currency, activeBusiness, categories = [], onSuccess }, ref) => {
+const ProductFormModal = memo(forwardRef(({ currency, categories = [], onSuccess }, ref) => {
   const [openForm, setOpenForm] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [tempPreviewBarcode, setTempPreviewBarcode] = useState('');
+  const [scanFeedback, setScanFeedback] = useState(null);
+  const settings = useSettings();
   const defaultCategory = categories && categories.length > 0 ? categories[0] : 'Biscuits';
   const [form, setForm] = useState({
     name: '',
@@ -55,7 +57,7 @@ const ProductFormModal = memo(forwardRef(({ currency, activeBusiness, categories
     event.preventDefault();
     if (!form.name || !form.category) return;
 
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     const barcodeValue = form.barcode?.trim() ?? '';
     const shouldGenerateBarcode = !barcodeValue && !selectedProduct?.barcode;
     let finalBarcode = barcodeValue || selectedProduct?.barcode || '';
@@ -246,7 +248,11 @@ const ProductFormModal = memo(forwardRef(({ currency, activeBusiness, categories
 
               <div className="flex flex-col items-center gap-3 bg-white rounded-lg border border-slate-200 p-4">
                 <div id="product-qr" className="rounded-lg overflow-hidden">
-                  <QRCodeSVG value={form.barcode?.trim() || tempPreviewBarcode} size={160} includeMargin={true} />
+                  <QRCodeSVG 
+                    value={"NAME:" + (form.name || 'Product') + "|PRICE:" + (typeof form.price === 'number' ? form.price : parseFloat(form.price) || 0).toFixed(2) + "|SKU:" + (form.barcode?.trim() || tempPreviewBarcode)}
+                    size={160} 
+                    includeMargin={true} 
+                  />
                 </div>
                 <div className="text-center">
                   <p className="text-sm font-bold text-slate-900">{form.name || 'Product Name'}</p>
@@ -260,6 +266,14 @@ const ProductFormModal = memo(forwardRef(({ currency, activeBusiness, categories
                   <p className="text-xs text-amber-700">
                     ⚠️ No barcode entered. A unique QR will be auto-generated when you save.
                   </p>
+                </div>
+              )}
+
+              {scanFeedback && (
+                <div className={"mt-3 px-4 py-2 rounded-xl text-sm font-medium " + (
+                  scanFeedback.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
+                )}>
+                  {scanFeedback.msg}
                 </div>
               )}
 
@@ -284,37 +298,56 @@ const ProductFormModal = memo(forwardRef(({ currency, activeBusiness, categories
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     const svg = document.getElementById('product-qr')?.querySelector('svg');
                     if (!svg) return;
+                    
                     const svgData = new XMLSerializer().serializeToString(svg);
-                    const w = window.open('', '_blank');
-                    if (!w) return;
-                    w.document.write(`
-                      <html>
-                        <head>
-                          <title>QR Label - ${form.name || 'Product'}</title>
-                          <style>
-                            body { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; font-family: Arial, sans-serif; }
-                            .label { border: 1px solid #ccc; padding: 15px; text-align: center; width: 220px; }
-                            svg { width: 160px; height: 160px; }
-                            .name { font-weight: bold; font-size: 14px; margin: 8px 0 4px; }
-                            .price { font-size: 12px; color: #666; margin: 0; }
-                            .barcode { font-size: 10px; color: #999; margin-top: 4px; }
-                            @media print { body { margin: 0; } }
-                          </style>
-                        </head>
-                        <body>
-                          <div class="label">
-                            ${svgData}
-                            <p class="name">${form.name || 'Product'}</p>
-                            <p class="price">${currency} ${(typeof form.price === 'number' ? form.price : parseFloat(form.price) || 0).toFixed(2)}</p>
-                            <p class="barcode">${form.barcode?.trim() || tempPreviewBarcode}</p>
-                          </div>
-                          <script>window.onload = () => { window.print(); window.close(); }</script>
-                        </body>
-                      </html>
-                    `);
+                    const name = form.name || 'Product';
+                    const price = currency + " " + (typeof form.price === 'number' ? form.price : parseFloat(form.price) || 0).toFixed(2);
+                    const barcode = form.barcode?.trim() || tempPreviewBarcode;
+                    const shopName = settings?.shopName || 'Shop ERP';
+                    
+                    const htmlContent = 
+                      '<div class="qr-wrapper">' + svgData + '</div>' +
+                      '<div class="product-name">' + name + '</div>' +
+                      '<div class="product-price">' + price + '</div>' +
+                      '<div class="product-sku">' + barcode + '</div>' +
+                      '<div class="shop-name">' + shopName + '</div>';
+
+                    if (window.electronAPI && window.electronAPI.printQrLabel) {
+                      try {
+                        const printerName = settings?.labelPrinter;
+                        const result = await window.electronAPI.printQrLabel(htmlContent, printerName);
+                        if (result.success) {
+                          setScanFeedback({ msg: '✓ QR Label sent to printer.', type: 'success' });
+                        } else {
+                          setScanFeedback({ msg: '✗ Print failed: ' + result.errorType, type: 'error' });
+                        }
+                        setTimeout(() => setScanFeedback(null), 3000);
+                      } catch (err) {
+                        setScanFeedback({ msg: '✗ Print error occurred.', type: 'error' });
+                        setTimeout(() => setScanFeedback(null), 3000);
+                      }
+                    } else {
+                      // Fallback for browser testing
+                      const w = window.open('', '_blank');
+                      if (!w) return;
+                      w.document.write(
+                        '<html><head><title>QR Label - ' + name + '</title>' +
+                        '<style>' +
+                        'body { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; font-family: sans-serif; }' +
+                        '.label { border: 1px solid #ccc; padding: 15px; text-align: center; width: 220px; }' +
+                        'svg { width: 160px; height: 160px; }' +
+                        '.product-name { font-weight: bold; font-size: 14px; margin: 8px 0 4px; }' +
+                        '.product-price { font-size: 12px; color: #666; margin: 0; }' +
+                        '.product-sku { font-size: 10px; color: #999; margin-top: 4px; font-family: monospace; }' +
+                        '.shop-name { font-size: 10px; margin-top: 10px; border-top: 1px solid #eee; padding-top: 5px; }' +
+                        '@media print { body { margin: 0; } }' +
+                        '</style></head><body><div class="label">' + htmlContent + '</div>' +
+                        '<script>window.onload = () => { window.print(); window.close(); }</script></body></html>'
+                      );
+                    }
                   }}
                   className="flex-1 rounded-xl bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 transition-colors"
                 >
@@ -331,7 +364,7 @@ const ProductFormModal = memo(forwardRef(({ currency, activeBusiness, categories
 
 export default function Products() {
   const modalRef = useRef(null);
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const settings = useSettings();
   const currency = settings?.currency ?? 'Rs';
 
@@ -349,8 +382,8 @@ export default function Products() {
 
   useEffect(() => {
     const load = async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
+      await initDB();
+      const currentDB = getDB();
       
       const [productData, inventoryData] = await Promise.all([
         currentDB.products.toArray(),
@@ -361,7 +394,7 @@ export default function Products() {
       setCategories(DEFAULT_CATEGORIES);
     };
     load();
-  }, [activeBusiness]);
+  }, []);
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
@@ -380,7 +413,7 @@ export default function Products() {
   const removeProduct = async () => {
     if (!selectedProduct?.id) return;
     const idToDelete = selectedProduct.id;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
 
     try {
       await currentDB.products.delete(idToDelete);
@@ -562,7 +595,7 @@ export default function Products() {
     setConfirmBulkDelete(false);
     setIsDeleting(true);
     try {
-      const currentDB = getDB(activeBusiness);
+      const currentDB = getDB();
       await currentDB.inventory.where('productId').anyOf(selectedIds).delete();
       await currentDB.products.bulkDelete(selectedIds);
       setProducts(prev => prev.filter(p => !selectedIds.includes(p.id)));
@@ -593,7 +626,11 @@ export default function Products() {
     return itemsToPrint.map((product) => (
       <div key={product.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-4 text-center break-inside-avoid">
         <div className="mb-3 grid place-items-center">
-          <QRCodeSVG value={product.barcode || product.name} size={120} includeMargin />
+          <QRCodeSVG 
+            value={"NAME:" + (product.name || 'Product') + "|PRICE:" + (typeof product.price === 'number' ? product.price : parseFloat(product.price) || 0).toFixed(2) + "|SKU:" + (product.barcode || '')} 
+            size={120} 
+            includeMargin 
+          />
         </div>
         <p className="font-semibold text-slate-900">{product.name}</p>
         <p className="text-sm text-slate-600">{formatCurrency(product.price, currency)}</p>
@@ -624,7 +661,6 @@ export default function Products() {
       <ProductFormModal 
         ref={modalRef} 
         currency={currency} 
-        activeBusiness={activeBusiness} 
         categories={categories}
         onSuccess={(mode, productData) => {
           if (mode === 'add') {

@@ -13,23 +13,22 @@ import { useBusiness } from '@/contexts/BusinessContext';
 const paymentMethods = ['Cash', 'Card', 'Other'];
 
 export default function Sales() {
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const [products, setProducts] = useState([]);
   const [inventory, setInventory] = useState([]);
-  const [students, setStudents] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState([]);
   const [discount, setDiscount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
-  const [studentSearch, setStudentSearch] = useState('');
-  const [selectedStudent, setSelectedStudent] = useState(null);
-  const [showStudentDropdown, setShowStudentDropdown] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [amountPaying, setAmountPaying] = useState('');
-  const [studentBalance, setStudentBalance] = useState(null);
+  const [customerBalance, setCustomerBalance] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receiptSale, setReceiptSale] = useState(null);
-  const [receiptStudent, setReceiptStudent] = useState(null);
+  const [receiptCustomer, setReceiptCustomer] = useState(null);
   const [receiptAmountPaid, setReceiptAmountPaid] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [salesList, setSalesList] = useState([]);
@@ -54,25 +53,23 @@ export default function Sales() {
 
   useEffect(() => {
     const load = async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
-      const [productData, inventoryData, studentData, customerData, salesData] = await Promise.all([
+      await initDB();
+      const currentDB = getDB();
+      const [productData, inventoryData, customerData, salesData] = await Promise.all([
         currentDB.products.toArray(),
         currentDB.inventory.toArray(),
-        currentDB.students.toArray(),
         currentDB.customers.toArray(),
         currentDB.sales.toArray()
       ]);
       setProducts(productData);
       setInventory(inventoryData);
-      setStudents(studentData);
       setCustomers(customerData);
-      loadSalesList(salesData, studentData, customerData);
+      loadSalesList(salesData, customerData);
     };
     load();
-  }, [activeBusiness]);
+  }, []);
 
-  const loadSalesList = async (salesData, studentData, customerData = []) => {
+  const loadSalesList = async (salesData, customerData = []) => {
     const filtered = salesData
       .filter((s) => {
         const d = new Date(s.date);
@@ -81,18 +78,13 @@ export default function Sales() {
       })
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       .map((sale) => {
-        // For general business, use students; for others, use customers
         let customerName = 'Walk-in';
-        if (sale.studentId) {
-          if (activeBusiness === 'general') {
-            customerName = studentData.find((s) => s.id === sale.studentId)?.name ?? 'Walk-in';
-          } else {
-            customerName = customerData.find((c) => c.id === sale.studentId)?.name ?? 'Walk-in';
-          }
+        if (sale.customerId) {
+          customerName = customerData.find((c) => c.id === sale.customerId)?.name ?? 'Walk-in';
         }
         return {
           ...sale,
-          studentName: customerName,
+          customerName: customerName,
         };
       });
     setSalesList(filtered);
@@ -103,62 +95,49 @@ export default function Sales() {
     return products.filter((product) => product.name.toLowerCase().includes(term) || product.barcode.toLowerCase().includes(term));
   }, [products, searchQuery]);
 
-  const studentResults = useMemo(() => {
-    if (!studentSearch || studentSearch.length < 1) return [];
-    const q = studentSearch.toLowerCase();
-    return students.filter(s =>
-      s.name.toLowerCase().includes(q) ||
-      s.rollNumber.toLowerCase().includes(q) ||
-      s.fatherName.toLowerCase().includes(q)
-    ).slice(0, 5);
-  }, [studentSearch, students]);
-
   const customerResults = useMemo(() => {
-    if (!studentSearch || studentSearch.length < 1) return [];
-    const q = studentSearch.toLowerCase();
+    if (!customerSearch || customerSearch.length < 1) return [];
+    const q = customerSearch.toLowerCase();
     return customers.filter(c =>
       c.name.toLowerCase().includes(q) ||
       c.phone.toLowerCase().includes(q) ||
       (c.email && c.email.toLowerCase().includes(q))
     ).slice(0, 5);
-  }, [studentSearch, customers]);
+  }, [customerSearch, customers]);
 
   useEffect(() => {
     const loadBalance = async () => {
-      if (!selectedStudent?.id) {
-        setStudentBalance(null);
+      if (!selectedCustomer?.id) {
+        setCustomerBalance(null);
         return;
       }
-      const currentDB = getDB(activeBusiness);
-      // For general business use studentLedger, for others use customerLedger
-      const ledgerTable = activeBusiness === 'general' ? currentDB.studentLedger : currentDB.customerLedger;
-      const idField = activeBusiness === 'general' ? 'studentId' : 'customerId';
-      const ledger = await ledgerTable.where(idField).equals(selectedStudent.id).toArray();
-      // Match StudentDetail calculation: count 'charge' and 'purchase' as charged, 'payment' as paid
+      const currentDB = getDB();
+      const ledgerTable = currentDB.customerLedger;
+      const idField = 'customerId';
+      const ledger = await ledgerTable.where(idField).equals(selectedCustomer.id).toArray();
       const charged = ledger
         .filter(e => e.type === 'charge' || e.type === 'purchase')
         .reduce((sum, e) => sum + e.amount, 0);
       const paid = ledger
         .filter(e => e.type === 'payment' || e.type === 'payment_reversal')
         .reduce((sum, e) => sum + e.amount, 0);
-      setStudentBalance({ charged, paid, balance: charged - paid });
+      setCustomerBalance({ charged, paid, balance: charged - paid });
     };
     loadBalance();
-  }, [selectedStudent?.id, activeBusiness]);
+  }, [selectedCustomer?.id]);
 
   // Auto-refresh sales list when date filters change
   useEffect(() => {
     const refreshSalesList = async () => {
-      const currentDB = getDB(activeBusiness);
-      const [salesData, studentData, customerData] = await Promise.all([
+      const currentDB = getDB();
+      const [salesData, customerData] = await Promise.all([
         currentDB.sales.toArray(),
-        currentDB.students.toArray(),
         currentDB.customers.toArray()
       ]);
-      loadSalesList(salesData, studentData, customerData);
+      loadSalesList(salesData, customerData);
     };
     refreshSalesList();
-  }, [fromDate, toDate, activeBusiness]);
+  }, [fromDate, toDate]);
 
   const addToCart = (product) => {
     const inventoryItem = inventory.find((item) => item.productId === product.id);
@@ -205,7 +184,7 @@ export default function Sales() {
     const barcode = value.trim();
     if (!barcode) return;
 
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     const product = await currentDB.products.where('barcode').equals(barcode).first();
     if (!product) {
       setScanFeedback({ msg: `✗ No product found for barcode: ${barcode}`, type: 'error' });
@@ -285,14 +264,14 @@ export default function Sales() {
 
   const completeSaleLogic = async () => {
     if (cart.length === 0) return;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     const saleDate = new Date().toISOString();
     const sale = {
       items: cart,
       totalAmount,
       discount: Number(discount) || 0,
-      paymentMethod: selectedStudent ? 'student_account' : paymentMethod,
-      studentId: selectedStudent?.id ?? null,
+      paymentMethod: selectedCustomer ? 'customer_account' : paymentMethod,
+      customerId: selectedCustomer?.id ?? null,
       date: saleDate,
       returned: false,
     };
@@ -311,50 +290,25 @@ export default function Sales() {
       })
     );
 
-    if (selectedStudent) {
-      // Use correct ledger table based on business type
-      if (activeBusiness === 'general') {
-        await currentDB.studentLedger.add({
-          studentId: selectedStudent.id,
-          type: 'charge',
-          amount: totalAmount,
-          description: `Purchase - Sale #${id}`,
-          date: saleDate,
-        });
+    if (selectedCustomer) {
+      await currentDB.customerLedger.add({
+        customerId: selectedCustomer.id,
+        type: 'charge',
+        amount: totalAmount,
+        description: `Purchase - Sale #${id}`,
+        date: saleDate,
+      });
 
-        const parsedAmountPaying = parseFloat(amountPaying) || 0;
-        // Clamp payment to not exceed the total amount owed
-        const validatedAmountPaying = Math.min(parsedAmountPaying, totalAmount);
-        if (validatedAmountPaying > 0) {
-          await currentDB.studentLedger.add({
-            studentId: selectedStudent.id,
-            type: 'payment',
-            amount: validatedAmountPaying,
-            description: `Payment at sale #${id}`,
-            date: saleDate,
-          });
-        }
-      } else {
+      const parsedAmountPaying = parseFloat(amountPaying) || 0;
+      const validatedAmountPaying = Math.min(parsedAmountPaying, totalAmount);
+      if (validatedAmountPaying > 0) {
         await currentDB.customerLedger.add({
-          customerId: selectedStudent.id,
-          type: 'charge',
-          amount: totalAmount,
-          description: `Purchase - Sale #${id}`,
+          customerId: selectedCustomer.id,
+          type: 'payment',
+          amount: validatedAmountPaying,
+          description: `Payment at sale #${id}`,
           date: saleDate,
         });
-
-        const parsedAmountPaying2 = parseFloat(amountPaying) || 0;
-        // Clamp payment to not exceed the total amount owed
-        const validatedAmountPaying2 = Math.min(parsedAmountPaying2, totalAmount);
-        if (validatedAmountPaying2 > 0) {
-          await currentDB.customerLedger.add({
-            customerId: selectedStudent.id,
-            type: 'payment',
-            amount: validatedAmountPaying2,
-            description: `Payment at sale #${id}`,
-            date: saleDate,
-          });
-        }
       }
     }
 
@@ -362,22 +316,23 @@ export default function Sales() {
     setInventory(updatedInventory);
 
     setReceiptSale({ ...sale, id });
-    setReceiptStudent(selectedStudent);
+    setReceiptCustomer(selectedCustomer);
     setReceiptAmountPaid(parseFloat(amountPaying) || 0);
     setReceiptOpen(true);
     setCart([]);
-    setSelectedStudent(null);
+    setSelectedCustomer(null);
     setAmountPaying('');
-    setStudentSearch('');
-    setStudentBalance(null);
+    setCustomerSearch('');
+    setCustomerBalance(null);
     setDiscount('');
     setPaymentMethod('Cash');
 
     // Refresh sales list
-    const salesData = await currentDB.sales.toArray();
-    const studentData = await currentDB.students.toArray();
-    const customerData = await currentDB.customers.toArray();
-    loadSalesList(salesData, studentData, customerData);
+    const [salesData, customerData] = await Promise.all([
+      currentDB.sales.toArray(),
+      currentDB.customers.toArray()
+    ]);
+    loadSalesList(salesData, customerData);
   };
 
   const completeSale = async () => {
@@ -402,13 +357,11 @@ export default function Sales() {
     if (!returningSale) return;
 
     const sale = returningSale;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
 
-    // Calculate discount ratio for proportional refund calculation
     const totalPreDiscountSubtotal = sale.items.reduce((s, i) => s + (i.subtotal || 0), 0);
     const discountRatio = totalPreDiscountSubtotal > 0 ? sale.totalAmount / totalPreDiscountSubtotal : 1;
 
-    // Return inventory
     await Promise.all(
       sale.items.map(async (item) => {
         const inventoryItem = await currentDB.inventory.where('productId').equals(item.productId).first();
@@ -417,7 +370,6 @@ export default function Sales() {
           await currentDB.inventory.update(inventoryItem.id, { quantity: newQty, lastUpdated: new Date().toISOString() });
         }
 
-        // Calculate proportional refund amount accounting for discount
         const adjustedRefundAmount = Math.round(item.subtotal * discountRatio * 100) / 100;
 
         await currentDB.salesReturns.add({
@@ -428,91 +380,57 @@ export default function Sales() {
           refundAmount: adjustedRefundAmount,
           reason: 'Customer return',
           refundMethod: sale.paymentMethod,
-          studentId: sale.studentId || null,
+          customerId: sale.customerId || null,
           date: new Date().toISOString(),
         });
       })
     );
 
-    if (sale.studentId) {
-      // Use correct ledger table based on business type
-      // Record as negative charge to properly reverse the original sale
-      if (activeBusiness === 'general') {
-        await currentDB.studentLedger.add({
-          studentId: sale.studentId,
-          type: 'charge',
-          amount: -sale.totalAmount,
-          description: `Return reversal for sale #${sale.id}`,
-          date: new Date().toISOString(),
-        });
+    if (sale.customerId) {
+      await currentDB.customerLedger.add({
+        customerId: sale.customerId,
+        type: 'charge',
+        amount: -sale.totalAmount,
+        description: `Return reversal for sale #${sale.id}`,
+        date: new Date().toISOString(),
+      });
 
-        // Find and reverse any payment entries for this sale
-        const paymentEntries = await currentDB.studentLedger
-          .where('studentId')
-          .equals(sale.studentId)
-          .toArray();
-        
-        const paymentsToReverse = paymentEntries.filter(
-          (entry) => entry.type === 'payment' && entry.description && entry.description.includes(`sale #${sale.id}`)
-        );
+      const paymentEntries = await currentDB.customerLedger
+        .where('customerId')
+        .equals(sale.customerId)
+        .toArray();
+      
+      const paymentsToReverse = paymentEntries.filter(
+        (entry) => entry.type === 'payment' && entry.description && entry.description.includes(`sale #${sale.id}`)
+      );
 
-        for (const payment of paymentsToReverse) {
-          await currentDB.studentLedger.add({
-            studentId: sale.studentId,
-            type: 'payment_reversal',
-            amount: -payment.amount,
-            description: `Payment reversal for sale #${sale.id}`,
-            date: new Date().toISOString(),
-          });
-        }
-      } else {
+      for (const payment of paymentsToReverse) {
         await currentDB.customerLedger.add({
-          customerId: sale.studentId,
-          type: 'charge',
-          amount: -sale.totalAmount,
-          description: `Return reversal for sale #${sale.id}`,
+          customerId: sale.customerId,
+          type: 'payment_reversal',
+          amount: -payment.amount,
+          description: `Payment reversal for sale #${sale.id}`,
           date: new Date().toISOString(),
         });
-
-        // Find and reverse any payment entries for this sale
-        const paymentEntries = await currentDB.customerLedger
-          .where('customerId')
-          .equals(sale.studentId)
-          .toArray();
-        
-        const paymentsToReverse = paymentEntries.filter(
-          (entry) => entry.type === 'payment' && entry.description && entry.description.includes(`sale #${sale.id}`)
-        );
-
-        for (const payment of paymentsToReverse) {
-          await currentDB.customerLedger.add({
-            customerId: sale.studentId,
-            type: 'payment_reversal',
-            amount: -payment.amount,
-            description: `Payment reversal for sale #${sale.id}`,
-            date: new Date().toISOString(),
-          });
-        }
       }
     }
 
     await currentDB.sales.update(sale.id, { returned: true });
 
-    // Refresh data
-    const updatedInventory = await currentDB.inventory.toArray();
-    const updatedSales = await currentDB.sales.toArray();
-    const studentData = await currentDB.students.toArray();
+    const [updatedInventory, updatedSales, customerData] = await Promise.all([
+      currentDB.inventory.toArray(),
+      currentDB.sales.toArray(),
+      currentDB.customers.toArray()
+    ]);
 
     setInventory(updatedInventory);
-    const customerData = await currentDB.customers.toArray();
-    loadSalesList(updatedSales, studentData, customerData);
+    loadSalesList(updatedSales, customerData);
 
     setViewSale(null);
     setReturningSale(null);
     setConfirmReturnSale(false);
     setReturnSuccessMessage('Sale returned and inventory restored successfully.');
     
-    // Clear success message after 3 seconds
     setTimeout(() => setReturnSuccessMessage(null), 3000);
   };
 
@@ -525,7 +443,7 @@ export default function Sales() {
     setConfirmBulkDelete(false);
     setIsDeleting(true);
     try {
-      const currentDB = getDB(activeBusiness);
+      const currentDB = getDB();
       
       // Restore inventory for each non-returned sale before deleting
       for (const saleId of selectedSalesIds) {
@@ -567,8 +485,24 @@ export default function Sales() {
     documentTitle: 'Sale_Receipt',
   });
 
-  const printReceipt = () => {
-    handlePrintReceipt();
+  const printReceipt = async () => {
+    if (window.electronAPI && window.electronAPI.printReceipt && receiptRef.current) {
+      try {
+        const printerName = settings?.receiptPrinter;
+        const result = await window.electronAPI.printReceipt(receiptRef.current.innerHTML, printerName);
+        if (result.success) {
+          setScanFeedback({ msg: '✓ Receipt sent to printer.', type: 'success' });
+        } else {
+          setScanFeedback({ msg: `✗ Print failed: ${result.errorType}`, type: 'error' });
+        }
+        setTimeout(() => setScanFeedback(null), 3000);
+      } catch (err) {
+        setScanFeedback({ msg: '✗ Print error occurred.', type: 'error' });
+        setTimeout(() => setScanFeedback(null), 3000);
+      }
+    } else {
+      handlePrintReceipt();
+    }
   };
 
   const handlePrintSalesReport = useReactToPrint({
@@ -762,30 +696,23 @@ export default function Sales() {
               </div>
 
               {/* Student/Customer Search */}
-              <div className="mb-3">
                 <label className="text-sm font-medium text-gray-700">
-                  {activeBusiness === 'general' ? 'Student (optional)' : 'Customer (optional)'}
+                  Customer (optional)
                 </label>
-                {selectedStudent ? (
+                {selectedCustomer ? (
                   <div className="mt-1 flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
                     <div>
-                      <p className="text-sm font-medium">{selectedStudent.name}</p>
-                      {activeBusiness === 'general' ? (
-                        <p className="text-xs text-gray-500">
-                          Roll: {selectedStudent.rollNumber} | Father: {selectedStudent.fatherName}
-                        </p>
-                      ) : (
-                        <p className="text-xs text-gray-500">
-                          Phone: {selectedStudent.phone} {selectedStudent.email ? `| ${selectedStudent.email}` : ''}
-                        </p>
-                      )}
+                      <p className="text-sm font-medium">{selectedCustomer.name}</p>
+                      <p className="text-xs text-gray-500">
+                        Phone: {selectedCustomer.phone} {selectedCustomer.email ? `| ${selectedCustomer.email}` : ''}
+                      </p>
                     </div>
                     <button
                       onClick={() => {
-                        setSelectedStudent(null);
-                        setStudentSearch('');
+                        setSelectedCustomer(null);
+                        setCustomerSearch('');
                         setAmountPaying('');
-                        setStudentBalance(null);
+                        setCustomerBalance(null);
                       }}
                       className="text-red-400 hover:text-red-600 text-lg leading-none ml-2"
                     >
@@ -796,45 +723,25 @@ export default function Sales() {
                   <div className="relative mt-1">
                     <input
                       type="text"
-                      value={studentSearch}
+                      value={customerSearch}
                       onChange={e => {
-                        setStudentSearch(e.target.value);
-                        setShowStudentDropdown(true);
+                        setCustomerSearch(e.target.value);
+                        setShowCustomerDropdown(true);
                       }}
-                      onFocus={() => setShowStudentDropdown(true)}
-                      onBlur={() => setTimeout(() => setShowStudentDropdown(false), 200)}
-                      placeholder={activeBusiness === 'general' ? 'Search by name or roll number...' : 'Search by name or phone...'}
+                      onFocus={() => setShowCustomerDropdown(true)}
+                      onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
+                      placeholder="Search by name or phone..."
                       className="w-full border rounded-lg px-3 py-2 text-sm"
                     />
-                    {showStudentDropdown && activeBusiness === 'general' && studentResults && studentResults.length > 0 && (
-                      <div className="absolute z-50 w-full bg-white border rounded-lg shadow-lg mt-1 max-h-48 overflow-y-auto">
-                        {studentResults.map(s => (
-                          <div
-                            key={s.id}
-                            onMouseDown={() => {
-                              setSelectedStudent(s);
-                              setStudentSearch('');
-                              setShowStudentDropdown(false);
-                            }}
-                            className="px-3 py-2 hover:bg-blue-50 cursor-pointer border-b last:border-0"
-                          >
-                            <p className="text-sm font-medium">{s.name}</p>
-                            <p className="text-xs text-gray-400">
-                              Roll: {s.rollNumber} | Father: {s.fatherName} | Class: {s.class}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {showStudentDropdown && activeBusiness !== 'general' && customerResults && customerResults.length > 0 && (
+                    {showCustomerDropdown && customerResults && customerResults.length > 0 && (
                       <div className="absolute z-50 w-full bg-white border rounded-lg shadow-lg mt-1 max-h-48 overflow-y-auto">
                         {customerResults.map(c => (
                           <div
                             key={c.id}
                             onMouseDown={() => {
-                              setSelectedStudent(c);
-                              setStudentSearch('');
-                              setShowStudentDropdown(false);
+                              setSelectedCustomer(c);
+                              setCustomerSearch('');
+                              setShowCustomerDropdown(false);
                             }}
                             className="px-3 py-2 hover:bg-blue-50 cursor-pointer border-b last:border-0"
                           >
@@ -848,34 +755,34 @@ export default function Sales() {
                     )}
                   </div>
                 )}
-              </div>
 
-              {selectedStudent && (
+
+              {selectedCustomer && (
                 <div className="bg-gray-50 rounded-lg p-3 mb-3 border">
                   <p className="text-xs font-semibold text-gray-500 uppercase mb-2">
-                    {activeBusiness === 'general' ? 'Student Account' : 'Customer Account'}
+                    Customer Account
                   </p>
                   <div className="space-y-1">
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-500">Previous Balance:</span>
                       <span className={`font-medium ${
-                        (studentBalance?.balance ?? 0) > 0 ? 'text-red-600' : 'text-green-600'
+                        (customerBalance?.balance ?? 0) > 0 ? 'text-red-600' : 'text-green-600'
                       }`}>
-                        {formatCurrency(studentBalance?.balance ?? 0, currency)}
+                        {formatCurrency(customerBalance?.balance ?? 0, currency)}
                       </span>
                     </div>
                     <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">This Purchase:</span>
-                      <span className="font-medium">{formatCurrency(totalAmount, currency)}</span>
+                      <span className="text-gray-500">New Purchase:</span>
+                      <span className="font-medium text-red-600">+{formatCurrency(totalAmount, currency)}</span>
                     </div>
                     <div className="border-t pt-1 flex justify-between text-sm font-bold">
                       <span>Total After Sale:</span>
                       {(() => {
-                        const totalAfterSale = (studentBalance?.balance ?? 0) + totalAmount;
+                        const totalAfterSale = (customerBalance?.balance ?? 0) + totalAmount;
                         const isCredit = totalAfterSale < 0;
                         return (
                           <span className={isCredit ? 'text-green-600' : 'text-red-600'}>
-                            {isCredit ? '+ ' + formatCurrency(Math.abs(totalAfterSale), currency) + ' (Credit)' : formatCurrency(totalAfterSale, currency)}
+                            {formatCurrency(Math.abs(totalAfterSale), currency)} {isCredit ? '(Credit)' : ''}
                           </span>
                         );
                       })()}
@@ -956,15 +863,13 @@ export default function Sales() {
             <input type="date" value={toDate} onChange={e => setToDate(e.target.value)}
               className="border rounded-lg px-3 py-2 text-sm" />
           </div>
-          <button onClick={() => {
-            const currentDB = getDB(activeBusiness);
-            Promise.all([
+          <button onClick={async () => {
+            const currentDB = getDB();
+            const [salesData, customerData] = await Promise.all([
               currentDB.sales.toArray(),
-              currentDB.students.toArray(),
               currentDB.customers.toArray()
-            ]).then(([salesData, studentData, customerData]) => {
-              loadSalesList(salesData, studentData, customerData);
-            });
+            ]);
+            loadSalesList(salesData, customerData);
           }} className="border rounded-lg px-3 py-2 text-sm hover:bg-gray-50">
             Refresh
           </button>
@@ -1021,7 +926,7 @@ export default function Sales() {
                         {sale.items?.map((item) => item.productName).join(', ')}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-sm">{sale.studentName}</td>
+                    <td className="py-3 px-4 text-sm">{sale.customerName}</td>
                     <td className="py-3 px-4 text-sm font-medium">{formatCurrency(sale.totalAmount, currency)}</td>
                     <td className="py-3 px-4">
                       <div className="flex gap-2">
@@ -1065,7 +970,7 @@ export default function Sales() {
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500">Customer:</span>
-                <span>{viewSale.studentName}</span>
+                <span>{viewSale.customerName}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500">Payment:</span>
@@ -1099,7 +1004,14 @@ export default function Sales() {
               <span>{formatCurrency(viewSale.totalAmount, currency)}</span>
             </div>
             <div className="flex gap-2 mt-4">
-              <button onClick={() => printReceipt()}
+              <button onClick={() => {
+                  setReceiptSale(viewSale);
+                  setReceiptCustomer(null);
+                  setReceiptAmountPaid('');
+                  setReceiptOpen(true);
+                  setViewSale(null);
+                  setTimeout(() => printReceipt(), 300);
+                }}
                 className="flex-1 bg-blue-600 text-white py-2 rounded-lg text-sm">
                 🖨 Print Receipt
               </button>
@@ -1122,123 +1034,182 @@ export default function Sales() {
       )}
 
       {receiptOpen && receiptSale ? (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/40 px-4 py-10">
-          <div className="mx-auto w-full max-w-2xl rounded-3xl bg-white p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-semibold text-slate-900">Sale Receipt</h2>
-                <p className="text-sm text-slate-500">{formatDate(receiptSale.date)}</p>
-              </div>
-              <div className="flex items-center gap-3">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-sm px-4 py-10 flex items-center justify-center">
+          <div className="mx-auto w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="mb-6 flex items-center justify-between gap-3 border-b pb-4">
+              <h2 className="text-xl font-bold text-slate-900">Receipt Preview</h2>
+              <div className="flex items-center gap-2">
                 <button
                   onClick={printReceipt}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-all shadow-md active:scale-95"
                 >
                   <Printer className="h-4 w-4" />
-                  Print Receipt
+                  Print
                 </button>
                 <button
                   onClick={() => setReceiptOpen(false)}
-                  className="rounded-2xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                  className="rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200 transition-all"
                 >
                   Close
                 </button>
               </div>
             </div>
-            <div ref={receiptRef} className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-800">
-              <div className="space-y-2 text-center border-b border-slate-200 pb-4">
-                <div>
-                  <p className="text-base font-semibold">{settings?.shopName || 'Offline Shop ERP'}</p>
-                  {settings?.address && (
-                    <p className="text-xs text-slate-600">{settings.address}</p>
-                  )}
-                  {settings?.phone && (
-                    <p className="text-xs text-slate-600">Ph: {settings.phone}</p>
-                  )}
+
+            {/* THE RECEIPT CONTENT */}
+            <div 
+              ref={receiptRef} 
+              className="receipt-container bg-white text-slate-900"
+              style={{ 
+                fontFamily: "'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+                lineHeight: '1.4'
+              }}
+            >
+              {/* PRINT ONLY STYLES */}
+              <style dangerouslySetInnerHTML={{ __html: `
+                @media print {
+                  @page { 
+                    size: 80mm auto; 
+                    margin: 0; 
+                  }
+                  body { 
+                    margin: 0; 
+                    padding: 0; 
+                    background: #fff !important;
+                  }
+                  .receipt-container {
+                    width: 80mm;
+                    padding: 5mm;
+                    margin: 0 auto;
+                    color: #000 !important;
+                    border: none !important;
+                  }
+                  .no-print { display: none !important; }
+                  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                  .badge { border: 1px solid #000 !important; color: #000 !important; background: transparent !important; }
+                }
+                .receipt-container {
+                  padding: 20px;
+                  border: 1px solid #e2e8f0;
+                  border-radius: 12px;
+                }
+              `}} />
+
+              {/* Header */}
+              <div className="text-center mb-6">
+                <div className="mb-2 inline-flex items-center justify-center w-12 h-12 bg-slate-900 text-white rounded-xl font-bold text-xl">
+                  {settings?.shopName?.charAt(0) || 'S'}
                 </div>
-                <p className="text-xs text-slate-600 pt-2">Sales Receipt</p>
-                <p className="text-xs text-slate-600">{formatDate(receiptSale.date)}</p>
+                <h1 className="text-xl font-extrabold uppercase tracking-tight">{settings?.shopName || 'Pharmacy Store'}</h1>
+                <p className="text-[11px] text-slate-500 mt-1 max-w-[200px] mx-auto leading-relaxed">
+                  {settings?.address && <span>{settings.address}<br /></span>}
+                  {settings?.phone && <span>Ph: {settings.phone}</span>}
+                </p>
+                <div className="mt-3">
+                  <span className="badge inline-block px-3 py-0.5 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-full text-[10px] font-bold uppercase tracking-widest">
+                    PAID
+                  </span>
+                </div>
               </div>
-              {receiptStudent && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                  {activeBusiness === 'general' ? (
-                    <>
-                      <p className="text-sm font-semibold text-blue-800">
-                        Student: {receiptStudent.name} (Roll: {receiptStudent.rollNumber})
-                      </p>
-                      <p className="text-xs text-blue-600">
-                        Father: {receiptStudent.fatherName} | Class: {receiptStudent.class}
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm font-semibold text-blue-800">
-                        Customer: {receiptStudent.name}
-                      </p>
-                      <p className="text-xs text-blue-600">
-                        Phone: {receiptStudent.phone} {receiptStudent.email ? `| Email: ${receiptStudent.email}` : ''}
-                      </p>
-                    </>
-                  )}
+
+              {/* Order Metadata */}
+              <div className="grid grid-cols-2 gap-y-3 mb-6 border-t border-b border-slate-100 py-4 text-[11px]">
+                <div>
+                  <p className="text-slate-400 font-bold uppercase text-[9px] tracking-wider mb-0.5">Order Number</p>
+                  <p className="font-bold text-slate-800">#{receiptSale.id?.toString().padStart(5, '0')}</p>
                 </div>
-              )}
-              <div className="space-y-2">
+                <div className="text-right">
+                  <p className="text-slate-400 font-bold uppercase text-[9px] tracking-wider mb-0.5">Date</p>
+                  <p className="font-bold text-slate-800">{new Date(receiptSale.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+                </div>
+                <div>
+                  <p className="text-slate-400 font-bold uppercase text-[9px] tracking-wider mb-0.5">Payment Method</p>
+                  <p className="font-bold text-slate-800">{receiptSale.paymentMethod === 'customer_account' ? 'Customer Account' : receiptSale.paymentMethod}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-slate-400 font-bold uppercase text-[9px] tracking-wider mb-0.5">Customer</p>
+                  <p className="font-bold text-slate-800">{receiptCustomer?.name || 'Walk-in Customer'}</p>
+                  {receiptCustomer?.phone && <p className="text-slate-500 text-[10px]">{receiptCustomer.phone}</p>}
+                </div>
+              </div>
+
+              {/* Items Table Header */}
+              <div className="flex justify-between items-center mb-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">
+                <span>Description</span>
+                <span>Amount</span>
+              </div>
+
+              {/* Items List */}
+              <div className="space-y-4 mb-6">
                 {receiptSale.items.map((item) => (
-                  <div key={item.productId} className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="font-semibold">{item.productName}</p>
-                      <p className="text-sm text-slate-600">
-                        {item.qty} × {formatCurrency(item.unitPrice, currency)}
-                        {item.expiryDate ? ` | Expiry ${new Date(item.expiryDate).toLocaleDateString()}` : ''}
-                      </p>
+                  <div key={item.productId} className="flex justify-between items-start group">
+                    <div className="flex-1">
+                      <p className="text-xs font-bold text-slate-900 mb-0.5">{item.productName}</p>
+                      <div className="flex flex-col text-[10px] text-slate-500">
+                        <span>{item.qty} × {formatCurrency(item.unitPrice, currency)}</span>
+                        {item.expiryDate && (
+                          <span className="text-red-500 font-medium">Exp: {new Date(item.expiryDate).toLocaleDateString()}</span>
+                        )}
+                      </div>
                     </div>
-                    <p className="font-semibold">{formatCurrency(item.subtotal, currency)}</p>
+                    <p className="text-xs font-bold text-slate-900">{formatCurrency(item.subtotal, currency)}</p>
                   </div>
                 ))}
               </div>
-              <div className="space-y-2 border-t border-slate-200 pt-3 text-sm">
-                <div className="flex justify-between text-slate-700">
-                  <span>Subtotal</span>
-                  <span>{formatCurrency(receiptSale.items.reduce((sum, item) => sum + item.subtotal, 0), currency)}</span>
+
+              {/* Totals Section */}
+              <div className="space-y-2 border-t border-slate-100 pt-4 mb-4">
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-slate-500">Subtotal</span>
+                  <span className="font-semibold text-slate-800">{formatCurrency(receiptSale.items.reduce((sum, item) => sum + item.subtotal, 0), currency)}</span>
                 </div>
-                <div className="flex justify-between text-slate-700">
-                  <span>Discount</span>
-                  <span>{formatCurrency(receiptSale.discount, currency)}</span>
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-slate-500">Discount</span>
+                  <span className="font-semibold text-red-500">-{formatCurrency(receiptSale.discount, currency)}</span>
                 </div>
-                <div className="flex justify-between text-slate-900">
-                  <span>Total</span>
-                  <span>{formatCurrency(receiptSale.totalAmount, currency)}</span>
+                {/* Tax Placeholder if needed, otherwise 0 */}
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-slate-500">Tax (0%)</span>
+                  <span className="font-semibold text-slate-800">{formatCurrency(0, currency)}</span>
                 </div>
-                <div className="flex justify-between text-slate-700">
-                  <span>Payment</span>
-                  <span>{receiptSale.paymentMethod}</span>
+                
+                <div className="flex justify-between items-baseline pt-2 border-t-2 border-slate-900 mt-2">
+                  <span className="text-[10px] font-black uppercase tracking-tighter">Grand Total</span>
+                  <span className="text-2xl font-black text-slate-900 tracking-tight">
+                    {formatCurrency(receiptSale.totalAmount, currency)}
+                  </span>
                 </div>
-                {receiptStudent && (
-                  <div className="border-t border-slate-200 pt-2 space-y-1">
-                    <div className="flex justify-between text-xs text-slate-600">
-                      <span>Previous Balance</span>
-                      <span>{formatCurrency(studentBalance?.balance ?? 0, currency)}</span>
-                    </div>
-                    <div className="flex justify-between text-xs text-slate-600">
-                      <span>This Purchase</span>
-                      <span>+ {formatCurrency(receiptSale.totalAmount, currency)}</span>
-                    </div>
-                    <div className="flex justify-between text-xs text-slate-600">
-                      <span>Paid Now</span>
-                      <span>- {formatCurrency(receiptAmountPaid, currency)}</span>
-                    </div>
-                    {(() => {
-                      const newBalance = (studentBalance?.balance ?? 0) + receiptSale.totalAmount - receiptAmountPaid;
-                      const isCredit = newBalance < 0;
-                      return (
-                        <div className={`flex justify-between font-semibold pt-1 border-t border-slate-300 mt-1 ${isCredit ? 'text-green-700' : 'text-red-700'}`}>
-                          <span>{isCredit ? 'Credit Balance' : 'Balance Owed'}</span>
-                          <span>{isCredit ? '+ ' + formatCurrency(Math.abs(newBalance), currency) : formatCurrency(newBalance, currency)}</span>
-                        </div>
-                      );
-                    })()}
+              </div>
+
+              {/* Customer Account Details (If applicable) */}
+              {receiptCustomer && (
+                <div className="bg-slate-50 rounded-xl p-3 space-y-1.5 text-[10px]">
+                  <p className="text-[9px] font-black uppercase text-slate-400 mb-1 tracking-widest">Account Summary</p>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Previous Balance</span>
+                    <span>{formatCurrency(customerBalance?.balance ?? 0, currency)}</span>
                   </div>
-                )}
+                  <div className="flex justify-between text-slate-600">
+                    <span>Amount Paid Now</span>
+                    <span className="font-bold text-emerald-600">-{formatCurrency(receiptAmountPaid, currency)}</span>
+                  </div>
+                  {(() => {
+                    const newBalance = (customerBalance?.balance ?? 0) + receiptSale.totalAmount - receiptAmountPaid;
+                    return (
+                      <div className="flex justify-between font-bold pt-1 border-t border-slate-200 mt-1">
+                        <span>New Total Balance</span>
+                        <span className={newBalance > 0 ? 'text-red-600' : 'text-emerald-600'}>
+                          {formatCurrency(Math.abs(newBalance), currency)} {newBalance < 0 ? '(Credit)' : ''}
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {/* Footer Note */}
+              <div className="mt-8 text-center border-t border-slate-100 pt-6">
+                <p className="text-[10px] font-bold text-slate-800">Thank you for your business!</p>
+                <p className="text-[9px] text-slate-400 mt-1 italic">Software by Offline Shop ERP</p>
               </div>
             </div>
           </div>
@@ -1307,51 +1278,60 @@ export default function Sales() {
 
       {/* Hidden Sales Report for Printing */}
       <div ref={salesReportRef} style={{ display: 'none' }}>
-        <div style={{ fontFamily: 'Arial', padding: '20px' }}>
-          <h2 style={{ textAlign: 'center', marginBottom: '10px' }}>Sales Report</h2>
-          <p style={{ textAlign: 'center', marginBottom: '20px' }}>
-            From: {fromDate} To: {toDate}
-          </p>
-          <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '20px' }}>
+        <style dangerouslySetInnerHTML={{ __html:
+          "@media print { " +
+          "@page { size: A4 portrait; margin: 20mm; } " +
+          "body { font-family: Arial, sans-serif; font-size: 13px; color: #000; background: #fff; } " +
+          "table { width: 100%; border-collapse: collapse; margin-bottom: 20px; } " +
+          "th, td { border: 1px solid #ccc; padding: 8px; text-align: left; } " +
+          "th { background-color: #f2f2f2 !important; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact; } " +
+          "tr:nth-child(even) { background-color: #f9f9f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } " +
+          ".text-right { text-align: right; } " +
+          ".report-header { text-align: center; margin-bottom: 20px; } " +
+          ".report-header h2 { font-size: 20px; margin-bottom: 4px; } " +
+          ".report-header p { margin: 2px 0; color: #333; font-size: 12px; } " +
+          ".summary-row td { border-top: 2px solid #333; font-weight: bold; font-size: 14px; } " +
+          "}"
+        }} />
+        <div style={{ fontFamily: 'Arial, sans-serif', padding: '20px' }}>
+          <div className="report-header">
+            <h2>{settings?.shopName || 'Sales Report'}</h2>
+            {settings?.address && <p>{settings.address}</p>}
+            {settings?.phone && <p>Ph: {settings.phone}</p>}
+            <p style={{ marginTop: '10px', fontWeight: 'bold' }}>Sales Report</p>
+            <p>Period: {fromDate} to {toDate}</p>
+            <p>Printed: {new Date().toLocaleString()}</p>
+          </div>
+          <table>
             <thead>
-              <tr style={{ backgroundColor: '#333', color: 'white' }}>
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '1px solid #ddd' }}>Date</th>
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '1px solid #ddd' }}>Items</th>
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '1px solid #ddd' }}>Customer</th>
-                <th style={{ padding: '8px', textAlign: 'left', borderBottom: '1px solid #ddd' }}>Payment</th>
-                <th style={{ padding: '8px', textAlign: 'right', borderBottom: '1px solid #ddd' }}>Total</th>
+              <tr>
+                <th>Date</th>
+                <th>Items</th>
+                <th>Customer</th>
+                <th>Payment</th>
+                <th className="text-right">Total</th>
               </tr>
             </thead>
             <tbody>
               {salesList?.map((s) => (
                 <tr key={s.id}>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #eee' }}>
-                    {new Date(s.date).toLocaleDateString()}
-                  </td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #eee' }}>
-                    {s.items?.length ?? 0} item(s)
-                  </td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #eee' }}>
-                    {s.studentName}
-                  </td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #eee' }}>
-                    {s.paymentMethod}
-                  </td>
-                  <td style={{ padding: '6px 8px', textAlign: 'right', borderBottom: '1px solid #eee' }}>
-                    {currency} {s.totalAmount.toFixed(2)}
-                  </td>
+                  <td>{new Date(s.date).toLocaleDateString()}</td>
+                  <td>{s.items?.length ?? 0} item(s)</td>
+                  <td>{s.customerName}</td>
+                  <td>{s.paymentMethod}</td>
+                  <td className="text-right">{formatCurrency(s.totalAmount, currency)}</td>
                 </tr>
               ))}
-              <tr style={{ fontWeight: 'bold', fontSize: '14px' }}>
-                <td colSpan="4" style={{ padding: '8px', textAlign: 'right', borderTop: '2px solid #333' }}>
-                  TOTAL
-                </td>
-                <td style={{ padding: '8px', textAlign: 'right', borderTop: '2px solid #333' }}>
-                  {currency} {(salesList?.reduce((s, x) => s + x.totalAmount, 0) ?? 0).toFixed(2)}
-                </td>
+              <tr className="summary-row">
+                <td colSpan="4" className="text-right">GRAND TOTAL</td>
+                <td className="text-right">{formatCurrency(salesList?.reduce((s, x) => s + x.totalAmount, 0) ?? 0, currency)}</td>
               </tr>
             </tbody>
           </table>
+          <div style={{ marginTop: '20px', borderTop: '1px solid #ccc', paddingTop: '10px' }}>
+            <p style={{ fontSize: '12px', color: '#666' }}>Total Sales: {salesList?.length ?? 0} transactions</p>
+            <p style={{ fontSize: '12px', color: '#666' }}>Total Items Sold: {salesList?.reduce((acc, s) => acc + (s.items?.reduce((sum, item) => sum + item.qty, 0) || 0), 0) ?? 0}</p>
+          </div>
         </div>
       </div>
 

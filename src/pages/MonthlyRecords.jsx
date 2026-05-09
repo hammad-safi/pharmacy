@@ -20,11 +20,12 @@ export default function MonthlyRecords() {
   // Get ALL data grouped by month
   const allData = useLiveQuery(async () => {
     if (!db) return null
-    const [sales, purchases, expenses, products] = await Promise.all([
+    const [sales, purchases, expenses, products, customers] = await Promise.all([
       db.sales.toArray(),
       db.purchases.toArray(),
       db.expenses.toArray(),
       db.products.toArray(),
+      db.customers.toArray(),
     ])
 
     // Group by month helper
@@ -66,10 +67,18 @@ export default function MonthlyRecords() {
         month: 'long', year: 'numeric'
       })
 
+      const monthlySalesMapped = monthlySales.map(sale => {
+        let customerName = 'Walk-in';
+        if (sale.customerId) {
+          customerName = customers.find(c => c.id === sale.customerId)?.name ?? 'Walk-in';
+        }
+        return { ...sale, customerName };
+      });
+
       return {
         key: month,
         monthName,
-        sales: monthlySales,
+        sales: monthlySalesMapped,
         purchases: monthlyPurchases,
         expenses: monthlyExpenses,
         totalSales,
@@ -118,7 +127,7 @@ export default function MonthlyRecords() {
       </div>
 
       {/* Grand Total Cards */}
-      <div ref={printRef} className="w-full">
+      <div className="w-full">
         <div className="grid grid-cols-4 gap-4">
         <div className="bg-green-50 border border-green-200 rounded-xl p-4">
           <p className="text-xs text-green-600 font-medium uppercase">All Time Sales</p>
@@ -232,7 +241,7 @@ export default function MonthlyRecords() {
                             <tr key={sale.id} className="border-b border-gray-100">
                               <td className="p-2 text-gray-800">{formatDate(sale.date)}</td>
                               <td className="p-2 text-gray-800">{sale.items?.length ?? 0} items</td>
-                              <td className="p-2 text-gray-800">{sale.accountName ?? 'Walk-in'}</td>
+                              <td className="p-2 text-gray-800">{sale.customerName ?? 'Walk-in'}</td>
                               <td className="p-2 text-gray-800">{sale.paymentMethod}</td>
                               <td className="p-2 text-right font-medium text-green-600">
                                 {formatCurrency(sale.totalAmount)}
@@ -366,6 +375,166 @@ export default function MonthlyRecords() {
           </div>
         )}
       </div>
+      </div>
+
+      {/* Hidden Monthly Report for Printing — Always Expanded */}
+      <div ref={printRef} style={{ display: 'none' }}>
+        <style dangerouslySetInnerHTML={{ __html:
+          "@media print { " +
+          "@page { size: A4 portrait; margin: 20mm; } " +
+          "body { font-family: Arial, sans-serif; font-size: 12px; color: #000; background: #fff; } " +
+          ".print-only { display: block !important; } " +
+          ".screen-only { display: none !important; } " +
+          "table { width: 100%; border-collapse: collapse; margin-bottom: 20px; } " +
+          "th, td { border: 1px solid #ccc; padding: 6px; text-align: left; } " +
+          "th { background-color: #f2f2f2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } " +
+          "tr:nth-child(even) { background-color: #fafafa !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } " +
+          ".text-right { text-align: right; } " +
+          ".report-header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #333; padding-bottom: 10px; } " +
+          ".report-header h1 { font-size: 24px; margin-bottom: 5px; } " +
+          ".month-section { margin-top: 30px; page-break-inside: avoid; border-top: 1px solid #000; padding-top: 10px; } " +
+          ".month-title { font-size: 18px; font-weight: bold; margin-bottom: 10px; display: flex; justify-content: space-between; } " +
+          ".summary-grid { display: grid; grid-template-cols: repeat(4, 1fr); gap: 10px; margin-bottom: 15px; } " +
+          ".summary-box { border: 1px solid #ddd; padding: 10px; text-align: center; } " +
+          ".summary-label { font-size: 10px; text-transform: uppercase; color: #666; } " +
+          ".summary-val { font-size: 14px; font-weight: bold; } " +
+          ".profit-green { color: #059669; } " +
+          ".profit-red { color: #dc2626; } " +
+          "}"
+        }} />
+        <div style={{ padding: '20px' }}>
+          <div className="report-header">
+            <h1>{settings?.shopName || 'Pharmacy ERP'}</h1>
+            {settings?.address && <p>{settings.address}</p>}
+            {settings?.phone && <p>Ph: {settings.phone}</p>}
+            <h2 style={{ marginTop: '15px', textTransform: 'uppercase', letterSpacing: '1px' }}>Monthly Business Records</h2>
+            <p>Printed: {new Date().toLocaleString()}</p>
+          </div>
+
+          <div className="summary-grid">
+            <div className="summary-box">
+              <div className="summary-label">Total Sales</div>
+              <div className="summary-val">{formatCurrency(allData?.grandTotalSales ?? 0)}</div>
+            </div>
+            <div className="summary-box">
+              <div className="summary-label">Total Purchases</div>
+              <div className="summary-val">{formatCurrency(allData?.grandTotalPurchases ?? 0)}</div>
+            </div>
+            <div className="summary-box">
+              <div className="summary-label">Total Expenses</div>
+              <div className="summary-val">{formatCurrency(allData?.grandTotalExpenses ?? 0)}</div>
+            </div>
+            <div className="summary-box">
+              <div className="summary-label">Net Profit</div>
+              <div className={`summary-val ${(allData?.grandNetProfit ?? 0) >= 0 ? 'profit-green' : 'profit-red'}`}>
+                {formatCurrency(allData?.grandNetProfit ?? 0)}
+              </div>
+            </div>
+          </div>
+
+          {allData?.monthSummaries && allData.monthSummaries.map(month => (
+            <div key={month.key} className="month-section">
+              <div className="month-title">
+                <span>{month.monthName}</span>
+                <span className={month.netProfit >= 0 ? 'profit-green' : 'profit-red'}>
+                  Net: {formatCurrency(month.netProfit)}
+                </span>
+              </div>
+
+              {/* Month Summary Small */}
+              <div style={{ display: 'flex', gap: '20px', marginBottom: '10px', fontSize: '11px', color: '#444' }}>
+                <span>Sales: {formatCurrency(month.totalSales)}</span>
+                <span>Purchases: {formatCurrency(month.totalPurchases)}</span>
+                <span>Expenses: {formatCurrency(month.totalExpenses)}</span>
+              </div>
+
+              {/* Sales Table */}
+              {month.sales.length > 0 && (
+                <div>
+                  <p style={{ fontWeight: 'bold', fontSize: '12px', margin: '10px 0 5px' }}>Sales Transactions</p>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Items</th>
+                        <th>Customer</th>
+                        <th>Payment</th>
+                        <th className="text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {month.sales.map((sale) => (
+                        <tr key={sale.id}>
+                          <td>{formatDate(sale.date)}</td>
+                          <td>{sale.items?.length ?? 0}</td>
+                          <td>{sale.customerName ?? 'Walk-in'}</td>
+                          <td>{sale.paymentMethod}</td>
+                          <td className="text-right">{formatCurrency(sale.totalAmount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Purchases Table */}
+              {month.purchases.length > 0 && (
+                <div>
+                  <p style={{ fontWeight: 'bold', fontSize: '12px', margin: '10px 0 5px' }}>Purchases Transactions</p>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Product</th>
+                        <th>Supplier</th>
+                        <th>Qty</th>
+                        <th className="text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {month.purchases.map((p) => (
+                        <tr key={p.id}>
+                          <td>{formatDate(p.date)}</td>
+                          <td>{p.productName}</td>
+                          <td>{p.supplier || 'N/A'}</td>
+                          <td>{p.quantity}</td>
+                          <td className="text-right">{formatCurrency(p.totalCost)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Expenses Table */}
+              {month.expenses.length > 0 && (
+                <div>
+                  <p style={{ fontWeight: 'bold', fontSize: '12px', margin: '10px 0 5px' }}>Expenses Transactions</p>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Title</th>
+                        <th>Category</th>
+                        <th className="text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {month.expenses.map((e) => (
+                        <tr key={e.id}>
+                          <td>{formatDate(e.date)}</td>
+                          <td>{e.title}</td>
+                          <td>{e.category}</td>
+                          <td className="text-right">{formatCurrency(e.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )

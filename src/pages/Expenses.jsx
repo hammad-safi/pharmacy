@@ -13,7 +13,7 @@ import { useBusiness } from '@/contexts/BusinessContext';
 const categories = ['Rent', 'Utilities', 'Transport', 'Other'];
 
 export default function Expenses() {
-  const { activeBusiness } = useBusiness();
+  const { businessColor } = useBusiness();
   const [expenses, setExpenses] = useState([]);
   const [form, setForm] = useState({ title: '', amount: '', category: 'Other', date: new Date().toISOString().slice(0, 10), note: '' });
   const settings = useSettings();
@@ -27,12 +27,13 @@ export default function Expenses() {
 
   useEffect(() => {
     const load = async () => {
-      await initDB(activeBusiness);
-      const currentDB = getDB(activeBusiness);
-      setExpenses(await currentDB.expenses.toArray());
+      await initDB();
+      const currentDB = getDB();
+      const data = await currentDB.expenses.toArray();
+      setExpenses(data);
     };
     load();
-  }, [activeBusiness]);
+  }, []);
 
   const filtered = useMemo(() => {
     return expenses.filter((item) => filterCategory === 'All' || item.category === filterCategory);
@@ -47,7 +48,7 @@ export default function Expenses() {
       return;
     }
 
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     const expense = {
       title: form.title,
       amount,
@@ -65,7 +66,7 @@ export default function Expenses() {
 
   const deleteExpense = async (expense) => {
     if (!expense.id) return;
-    const currentDB = getDB(activeBusiness);
+    const currentDB = getDB();
     await currentDB.expenses.delete(expense.id);
     setExpenses((current) => current.filter((item) => item.id !== expense.id));
     setConfirmDeleteExpense(null);
@@ -81,7 +82,7 @@ export default function Expenses() {
     setConfirmBulkDelete(false);
     setIsDeleting(true);
     try {
-      const currentDB = getDB(activeBusiness);
+      const currentDB = getDB();
       await currentDB.expenses.bulkDelete(selectedIds);
       setExpenses((prev) => prev.filter((e) => !selectedIds.includes(e.id)));
       clearSelection();
